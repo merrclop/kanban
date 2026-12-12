@@ -1,11 +1,15 @@
 services:
   kanban:
     build: .
-    container_name: kanban-txt
+    container_name: kanban-auth
     restart: unless-stopped
+    # не від root; змініть APP_UID/APP_GID у .env, якщо ваш uid не 1000 (команда id -u)
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     ports:
-      - "127.0.0.1:8090:8000"   # лише localhost, без конфліктів із crm-adc-saas
+      - "127.0.0.1:8090:8000"   # лише localhost, без конфліктів з іншими стеками
     environment:
-      TASKS_FILE: /app/data/tasks.txt
+      DB_FILE: /app/data/kanban.db
+      ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
+      SESSION_DAYS: "${SESSION_DAYS:-30}"
     volumes:
       - ./data:/app/data

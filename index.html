@@ -7,15 +7,15 @@
 <style>
 :root{--line:#dfe1e6;--txt:#172b4d;--mut:#6b778c;--acc:#0c66e4}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;font:14px/1.4 system-ui,sans-serif;background:#f4f5f7;color:var(--txt)}
 header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px;background:#fff;border-bottom:1px solid var(--line)}
 h1{font-size:18px;margin:0}
-.storage{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.badge{padding:4px 10px;border-radius:12px;font-size:12px;background:#eee}
-.badge.ok{background:#dcfff1;color:#216e4e}
-.badge.warn{background:#fff7d6;color:#7f5f01}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.badge{padding:4px 10px;border-radius:12px;font-size:12px;background:#dcfff1;color:#216e4e}
+.who{font-size:13px;color:var(--mut)}
 button,select,input,textarea{font:inherit}
-button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 12px}
+button,.btn{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 12px;color:inherit;text-decoration:none;display:inline-block}
 button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
 input,textarea,select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:16px 20px 8px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:8px}
@@ -40,33 +40,75 @@ input,textarea,select{width:100%;padding:6px 8px;border:1px solid var(--line);bo
 .add-col{flex:0 0 56px;height:56px;font-size:28px;line-height:1;padding:0;border-radius:8px;border:2px dashed #8590a2;background:transparent;color:var(--mut)}
 dialog{border:1px solid var(--line);border-radius:10px;padding:16px;width:min(380px,92vw)}
 dialog form{display:grid;gap:8px}
-dialog label{display:grid;gap:2px;font-size:12px;color:var(--mut)}
+dialog label,#authForm label{display:grid;gap:2px;font-size:12px;color:var(--mut)}
 dialog .row{display:flex;gap:8px;justify-content:flex-end}
+/* екран входу */
+#auth{display:grid;place-items:center;min-height:100vh;padding:16px}
+.card{width:min(360px,100%);background:#fff;border:1px solid var(--line);border-radius:12px;padding:24px;box-shadow:0 4px 16px #091e4210}
+.card h1{text-align:center;margin-bottom:16px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#f1f2f4;border-radius:8px;padding:4px;margin-bottom:16px}
+.tabs button{border:0;background:transparent;padding:6px}
+.tabs button.active{background:#fff;font-weight:600;box-shadow:0 1px 2px #091e4230}
+#authForm{display:grid;gap:12px}
+#authErr{margin:0;min-height:18px;color:#c9372c;font-size:13px}
+.hint{font-size:11px;color:var(--mut)}
 </style>
 </head>
 <body>
-<header>
-  <h1>Kanban · Облік завдань</h1>
-  <div class="storage">
-    <span id="badge" class="badge">перевірка…</span>
-    <button id="saveBtn" class="primary">Зберегти у .txt</button>
-  </div>
-</header>
 
-<form id="taskForm" class="form">
-  <input name="title" placeholder="Назва завдання *" required maxlength="200" class="wide">
-  <textarea name="description" placeholder="Опис" rows="2" class="wide"></textarea>
-  <select name="priority">
-    <option value="low">Пріоритет: low</option>
-    <option value="medium" selected>Пріоритет: medium</option>
-    <option value="high">Пріоритет: high</option>
-  </select>
-  <input name="tag" placeholder="Тег (напр. backend)" maxlength="50">
-  <select name="column" id="taskColumn"></select>
-  <button class="primary">Додати завдання</button>
-</form>
-<p id="msg" role="status"></p>
-<main id="board"></main>
+<!-- ВХІД / РЕЄСТРАЦІЯ -->
+<div id="auth" hidden>
+  <div class="card">
+    <h1>Kanban · Облік завдань</h1>
+    <div class="tabs">
+      <button type="button" id="tabLogin" class="active">Вхід</button>
+      <button type="button" id="tabReg">Реєстрація</button>
+    </div>
+    <form id="authForm">
+      <label>Логін
+        <input name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false">
+        <span class="hint" id="userHint" hidden>3–32 символи: латиниця, цифри, . _ -</span>
+      </label>
+      <label>Пароль
+        <input name="password" type="password" required maxlength="128" autocomplete="current-password">
+        <span class="hint" id="passHint" hidden>Щонайменше 8 символів</span>
+      </label>
+      <p id="authErr" role="alert"></p>
+      <button class="primary" id="authSubmit">Увійти</button>
+    </form>
+  </div>
+</div>
+
+<!-- ЗАСТОСУНОК -->
+<div id="app" hidden>
+  <header>
+    <h1>Kanban · Облік завдань</h1>
+    <div class="tools">
+      <span id="badge" class="badge">…</span>
+      <a class="btn" href="api/export" download="tasks.txt" title="Завантажити свої завдання у .txt">Експорт .txt</a>
+      <button id="importBtn" title="Завантажити завдання з .txt">Імпорт .txt</button>
+      <input id="importFile" type="file" accept=".txt,text/plain" hidden>
+      <span class="who">👤 <span id="who"></span></span>
+      <button id="pwBtn">Пароль</button>
+      <button id="logoutBtn">Вийти</button>
+    </div>
+  </header>
+
+  <form id="taskForm" class="form">
+    <input name="title" placeholder="Назва завдання *" required maxlength="200" class="wide">
+    <textarea name="description" placeholder="Опис" rows="2" class="wide"></textarea>
+    <select name="priority">
+      <option value="low">Пріоритет: low</option>
+      <option value="medium" selected>Пріоритет: medium</option>
+      <option value="high">Пріоритет: high</option>
+    </select>
+    <input name="tag" placeholder="Тег (напр. backend)" maxlength="50">
+    <select name="column" id="taskColumn"></select>
+    <button class="primary">Додати завдання</button>
+  </form>
+  <p id="msg" role="status"></p>
+  <main id="board"></main>
+</div>
 
 <dialog id="colDialog">
   <form id="colForm">
@@ -98,24 +140,45 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end}
   </form>
 </dialog>
 
+<dialog id="pwDialog">
+  <form id="pwForm">
+    <strong>Зміна пароля</strong>
+    <label>Поточний пароль<input name="old_password" type="password" required autocomplete="current-password" maxlength="128"></label>
+    <label>Новий пароль (від 8 символів)<input name="new_password" type="password" required minlength="8" autocomplete="new-password" maxlength="128"></label>
+    <div class="row">
+      <button type="button" id="pwCancel">Скасувати</button>
+      <button class="primary">Змінити</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 const $ = s => document.querySelector(s);
+const BASE_IDS = ["todo", "in_progress", "done"];
 let board = { columns: [] };
 let editingId = null;
+let mode = "login";
+let allowReg = true;
 
-async function api(method, url, body) {
-  const r = await fetch(url, {
-    method,
-    headers: body ? { "Content-Type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
+/* ---------- мережа ---------- */
+async function api(method, url, body, raw = false) {
+  const headers = { "X-Requested-With": "kanban" };
+  let payload;
+  if (body !== undefined) {
+    headers["Content-Type"] = raw ? "text/plain; charset=utf-8" : "application/json";
+    payload = raw ? body : JSON.stringify(body);
+  }
+  const r = await fetch(url, { method, headers, body: payload, credentials: "same-origin" });
   if (!r.ok) {
     let d = r.statusText;
     try {
       const j = await r.json();
       d = typeof j.detail === "string" ? j.detail : j.detail.map(e => e.msg).join("; ");
     } catch {}
-    throw new Error(d);
+    const err = new Error(d);
+    err.status = r.status;
+    if (r.status === 401 && !/api\/(login|register)$/.test(url)) showAuth();
+    throw err;
   }
   return r.status === 204 ? null : r.json();
 }
@@ -137,9 +200,70 @@ function flash(text, isErr = false) {
   m.textContent = text;
   m.className = isErr ? "err" : "";
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => (m.textContent = ""), 5000);
+  flashTimer = setTimeout(() => (m.textContent = ""), 6000);
 }
 
+/* ---------- вхід / реєстрація ---------- */
+function setMode(m) {
+  mode = m;
+  const reg = m === "register";
+  $("#tabLogin").classList.toggle("active", !reg);
+  $("#tabReg").classList.toggle("active", reg);
+  $("#authSubmit").textContent = reg ? "Створити акаунт" : "Увійти";
+  $("#userHint").hidden = $("#passHint").hidden = !reg;
+  $("#authForm").elements.password.autocomplete = reg ? "new-password" : "current-password";
+  $("#authErr").textContent = "";
+}
+
+function showAuth() {
+  board = { columns: [] };
+  $("#app").hidden = true;
+  $("#auth").hidden = false;
+  $("#tabReg").hidden = !allowReg;
+  if (!allowReg) setMode("login");
+}
+
+$("#tabLogin").onclick = () => setMode("login");
+$("#tabReg").onclick = () => setMode("register");
+
+$("#authForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target;
+  $("#authErr").textContent = "";
+  try {
+    await api("POST", mode === "register" ? "api/register" : "api/login",
+      { username: f.elements.username.value.trim(), password: f.elements.password.value });
+    f.reset();
+    await start();
+  } catch (err) { $("#authErr").textContent = err.message; }
+});
+
+async function start() {
+  const me = await api("GET", "api/me");
+  $("#who").textContent = me.username;
+  $("#auth").hidden = true;
+  $("#app").hidden = false;
+  await refresh();
+}
+
+$("#logoutBtn").onclick = async () => {
+  try { await api("POST", "api/logout"); } catch {}
+  showAuth();
+};
+
+$("#pwBtn").onclick = () => $("#pwDialog").showModal();
+$("#pwCancel").onclick = () => $("#pwDialog").close();
+$("#pwForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  try {
+    await api("POST", "api/password", Object.fromEntries(new FormData(e.target)));
+    $("#pwDialog").close();
+    e.target.reset();
+    flash("Пароль змінено. Інші пристрої вийшли з акаунта");
+  } catch (err) { flash(err.message, true); }
+});
+
+/* ---------- дошка ---------- */
 function fillSelect(sel, keep) {
   const cur = keep ?? sel.value;
   sel.replaceChildren(...board.columns.map(c => el("option", { value: c.id }, c.title)));
@@ -169,7 +293,7 @@ function columnEl(col) {
   const full = limit && col.tasks.length >= limit;
   const head = el("h2", {}, el("span", {}, col.title),
     el("span", { class: "count" }, limit ? `${col.tasks.length}/${limit}` : String(col.tasks.length)));
-  if (!["todo", "in_progress", "done"].includes(col.id) && col.tasks.length === 0) {
+  if (!BASE_IDS.includes(col.id) && col.tasks.length === 0) {
     head.append(el("button", { class: "link danger", title: "Видалити колонку",
       onclick: () => removeColumn(col) }, "✕"));
   }
@@ -187,29 +311,19 @@ function columnEl(col) {
 }
 
 function render() {
-  const root = $("#board");
-  root.replaceChildren(...board.columns.map(columnEl),
+  $("#board").replaceChildren(...board.columns.map(columnEl),
     el("button", { class: "add-col", title: "Додати колонку", "aria-label": "Додати колонку",
       onclick: () => $("#colDialog").showModal() }, "+"));
   fillSelect($("#taskColumn"));
-}
-
-async function refreshStatus() {
-  const b = $("#badge");
-  try {
-    const s = await api("GET", "api/storage/status");
-    if (!s.exists) { b.className = "badge warn"; b.textContent = "✖ файл не знайдено"; return; }
-    b.className = "badge " + (s.in_sync ? "ok" : "warn");
-    b.textContent = (s.in_sync ? "✔ збережено" : "⚠ файл відрізняється від пам'яті") +
-      ` · ${s.path} · ${s.columns} кол., ${s.tasks} зав., ${s.size} Б · ` +
-      new Date(s.modified).toLocaleTimeString();
-  } catch (e) { b.className = "badge warn"; b.textContent = "✖ " + e.message; }
+  const n = board.columns.reduce((s, c) => s + c.tasks.length, 0);
+  $("#badge").textContent = `✔ збережено в БД · ${board.columns.length} кол., ${n} зав.`;
 }
 
 async function refresh() {
-  board = await api("GET", "api/board");
-  render();
-  refreshStatus();
+  try {
+    board = await api("GET", "api/board");
+    render();
+  } catch (e) { if (e.status !== 401) flash(e.message, true); }
 }
 
 async function moveTask(id, column) {
@@ -249,7 +363,7 @@ $("#taskForm").addEventListener("submit", async e => {
     await api("POST", "api/tasks", data);
     e.target.reset();
     $("#taskColumn").value = data.column;
-    flash("Завдання додано і записано у .txt");
+    flash("Завдання додано");
   } catch (err) { flash(err.message, true); }
   await refresh();
 });
@@ -273,7 +387,7 @@ $("#colForm").addEventListener("submit", async e => {
     const c = await api("POST", "api/columns", body);
     $("#colDialog").close();
     e.target.reset();
-    flash(`Колонку «${c.title}» (${c.id}) створено і записано у .txt`);
+    flash(`Колонку «${c.title}» (${c.id}) створено`);
   } catch (err) { flash(err.message, true); }
   await refresh();
 });
@@ -281,15 +395,24 @@ $("#colForm").addEventListener("submit", async e => {
 $("#colCancel").onclick = () => $("#colDialog").close();
 $("#editCancel").onclick = () => $("#editDialog").close();
 
-$("#saveBtn").onclick = async () => {
+/* ---------- імпорт .txt ---------- */
+$("#importBtn").onclick = () => $("#importFile").click();
+$("#importFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
   try {
-    const s = await api("POST", "api/save");
-    flash(s.in_sync ? `Записано і перевірено: ${s.lines} рядків, ${s.size} Б` : "Записано, але вміст на диску не збігається!", !s.in_sync);
-    refreshStatus();
-  } catch (e) { flash(e.message, true); }
-};
+    const r = await api("POST", "api/import", await file.text(), true);
+    flash(`Імпорт: +${r.tasks_added} зав., +${r.columns_added} кол.; пропущено дублів: ${r.skipped}; помилкових рядків: ${r.bad_lines}`);
+  } catch (err) { flash(err.message, true); }
+  await refresh();
+});
 
-refresh().catch(e => flash(e.message, true));
+/* ---------- старт ---------- */
+(async () => {
+  try { allowReg = (await api("GET", "api/config")).allow_registration; } catch {}
+  try { await start(); } catch { showAuth(); }
+})();
 </script>
 </body>
 </html>

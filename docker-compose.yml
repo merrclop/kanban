@@ -1,0 +1,11 @@
+services:
+  kanban:
+    build: .
+    container_name: kanban-txt
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8000"   # лише localhost, без конфліктів із crm-adc-saas
+    environment:
+      TASKS_FILE: /app/data/tasks.txt
+    volumes:
+      - ./data:/app/data

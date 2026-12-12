@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanban · Облік завдань</title>
+<style>
+:root{--line:#dfe1e6;--txt:#172b4d;--mut:#6b778c;--acc:#0c66e4}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 system-ui,sans-serif;background:#f4f5f7;color:var(--txt)}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px;background:#fff;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}
+.storage{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.badge{padding:4px 10px;border-radius:12px;font-size:12px;background:#eee}
+.badge.ok{background:#dcfff1;color:#216e4e}
+.badge.warn{background:#fff7d6;color:#7f5f01}
+button,select,input,textarea{font:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 12px}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+input,textarea,select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:16px 20px 8px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:8px}
+.form .wide{grid-column:1/-1}
+#msg{margin:0 20px;min-height:20px;color:#216e4e}
+#msg.err{color:#c9372c}
+#board{display:flex;gap:12px;padding:12px 20px 32px;overflow-x:auto;align-items:flex-start}
+.column{flex:0 0 280px;background:#ebecf0;border-radius:8px;padding:8px;min-height:120px}
+.column.over{outline:2px dashed var(--acc)}
+.column.full .count{color:#c9372c;font-weight:700}
+.column h2{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px;text-transform:uppercase;margin:4px 4px 8px}
+.list{display:flex;flex-direction:column;gap:8px;min-height:40px}
+.task{background:#fff;border-radius:6px;padding:8px 10px;box-shadow:0 1px 1px #091e4240;border-left:4px solid #8590a2;cursor:grab}
+.task.p-high{border-left-color:#c9372c}.task.p-medium{border-left-color:#e2b203}.task.p-low{border-left-color:#22a06b}
+.task .title{font-weight:600;word-break:break-word}
+.task p{margin:4px 0;color:var(--mut);white-space:pre-wrap;word-break:break-word}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;background:#f1f2f4;font-size:11px;margin-right:4px}
+.actions{display:flex;gap:6px;align-items:center;margin-top:6px}
+.actions select{flex:1;padding:2px 4px;font-size:12px}
+.link{border:0;background:none;color:var(--acc);padding:2px 4px;font-size:12px}
+.danger{color:#c9372c}
+.add-col{flex:0 0 56px;height:56px;font-size:28px;line-height:1;padding:0;border-radius:8px;border:2px dashed #8590a2;background:transparent;color:var(--mut)}
+dialog{border:1px solid var(--line);border-radius:10px;padding:16px;width:min(380px,92vw)}
+dialog form{display:grid;gap:8px}
+dialog label{display:grid;gap:2px;font-size:12px;color:var(--mut)}
+dialog .row{display:flex;gap:8px;justify-content:flex-end}
+</style>
+</head>
+<body>
+<header>
+  <h1>Kanban · Облік завдань</h1>
+  <div class="storage">
+    <span id="badge" class="badge">перевірка…</span>
+    <button id="saveBtn" class="primary">Зберегти у .txt</button>
+  </div>
+</header>
+
+<form id="taskForm" class="form">
+  <input name="title" placeholder="Назва завдання *" required maxlength="200" class="wide">
+  <textarea name="description" placeholder="Опис" rows="2" class="wide"></textarea>
+  <select name="priority">
+    <option value="low">Пріоритет: low</option>
+    <option value="medium" selected>Пріоритет: medium</option>
+    <option value="high">Пріоритет: high</option>
+  </select>
+  <input name="tag" placeholder="Тег (напр. backend)" maxlength="50">
+  <select name="column" id="taskColumn"></select>
+  <button class="primary">Додати завдання</button>
+</form>
+<p id="msg" role="status"></p>
+<main id="board"></main>
+
+<dialog id="colDialog">
+  <form id="colForm">
+    <strong>Новий Kanban-модуль</strong>
+    <label>Назва *<input name="title" required maxlength="60" placeholder="Ready for QA"></label>
+    <label>Позиція (1 = перша, порожньо = в кінець)<input name="position" type="number" min="1"></label>
+    <label>WIP-ліміт (необов'язково)<input name="wip_limit" type="number" min="1"></label>
+    <div class="row">
+      <button type="button" id="colCancel">Скасувати</button>
+      <button class="primary">Створити</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="editDialog">
+  <form id="editForm">
+    <strong>Редагування завдання</strong>
+    <label>Назва<input name="title" required maxlength="200"></label>
+    <label>Опис<textarea name="description" rows="3"></textarea></label>
+    <label>Пріоритет
+      <select name="priority"><option>low</option><option>medium</option><option>high</option></select>
+    </label>
+    <label>Тег<input name="tag" maxlength="50"></label>
+    <label>Колонка<select name="column" id="editColumn"></select></label>
+    <div class="row">
+      <button type="button" id="editCancel">Скасувати</button>
+      <button class="primary">Зберегти</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+let board = { columns: [] };
+let editingId = null;
+
+async function api(method, url, body) {
+  const r = await fetch(url, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) {
+    let d = r.statusText;
+    try {
+      const j = await r.json();
+      d = typeof j.detail === "string" ? j.detail : j.detail.map(e => e.msg).join("; ");
+    } catch {}
+    throw new Error(d);
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  n.append(...kids);
+  return n;
+}
+
+let flashTimer;
+function flash(text, isErr = false) {
+  const m = $("#msg");
+  m.textContent = text;
+  m.className = isErr ? "err" : "";
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => (m.textContent = ""), 5000);
+}
+
+function fillSelect(sel, keep) {
+  const cur = keep ?? sel.value;
+  sel.replaceChildren(...board.columns.map(c => el("option", { value: c.id }, c.title)));
+  if (board.columns.some(c => c.id === cur)) sel.value = cur;
+}
+
+function cardEl(t) {
+  const sel = el("select", { title: "Змінити статус" },
+    ...board.columns.map(c => el("option", { value: c.id }, c.title)));
+  sel.value = t.column;
+  sel.addEventListener("change", () => moveTask(t.id, sel.value));
+  const card = el("article", { class: "task p-" + t.priority, draggable: "true" },
+    el("div", { class: "title" }, t.title),
+    t.description ? el("p", {}, t.description) : "",
+    el("div", { class: "meta" },
+      el("span", { class: "pill" }, t.priority),
+      t.tag ? el("span", { class: "pill" }, "#" + t.tag) : ""),
+    el("div", { class: "actions" }, sel,
+      el("button", { class: "link", onclick: () => openEdit(t) }, "Редагувати"),
+      el("button", { class: "link danger", onclick: () => removeTask(t) }, "Видалити")));
+  card.addEventListener("dragstart", e => e.dataTransfer.setData("text/plain", t.id));
+  return card;
+}
+
+function columnEl(col) {
+  const limit = col.wip_limit;
+  const full = limit && col.tasks.length >= limit;
+  const head = el("h2", {}, el("span", {}, col.title),
+    el("span", { class: "count" }, limit ? `${col.tasks.length}/${limit}` : String(col.tasks.length)));
+  if (!["todo", "in_progress", "done"].includes(col.id) && col.tasks.length === 0) {
+    head.append(el("button", { class: "link danger", title: "Видалити колонку",
+      onclick: () => removeColumn(col) }, "✕"));
+  }
+  const box = el("section", { class: "column" + (full ? " full" : "") },
+    head, el("div", { class: "list" }, ...col.tasks.map(cardEl)));
+  box.addEventListener("dragover", e => { e.preventDefault(); box.classList.add("over"); });
+  box.addEventListener("dragleave", e => { if (!box.contains(e.relatedTarget)) box.classList.remove("over"); });
+  box.addEventListener("drop", e => {
+    e.preventDefault();
+    box.classList.remove("over");
+    const id = e.dataTransfer.getData("text/plain");
+    if (id) moveTask(id, col.id);
+  });
+  return box;
+}
+
+function render() {
+  const root = $("#board");
+  root.replaceChildren(...board.columns.map(columnEl),
+    el("button", { class: "add-col", title: "Додати колонку", "aria-label": "Додати колонку",
+      onclick: () => $("#colDialog").showModal() }, "+"));
+  fillSelect($("#taskColumn"));
+}
+
+async function refreshStatus() {
+  const b = $("#badge");
+  try {
+    const s = await api("GET", "api/storage/status");
+    if (!s.exists) { b.className = "badge warn"; b.textContent = "✖ файл не знайдено"; return; }
+    b.className = "badge " + (s.in_sync ? "ok" : "warn");
+    b.textContent = (s.in_sync ? "✔ збережено" : "⚠ файл відрізняється від пам'яті") +
+      ` · ${s.path} · ${s.columns} кол., ${s.tasks} зав., ${s.size} Б · ` +
+      new Date(s.modified).toLocaleTimeString();
+  } catch (e) { b.className = "badge warn"; b.textContent = "✖ " + e.message; }
+}
+
+async function refresh() {
+  board = await api("GET", "api/board");
+  render();
+  refreshStatus();
+}
+
+async function moveTask(id, column) {
+  try { await api("PATCH", `api/tasks/${id}`, { column }); }
+  catch (e) { flash(e.message, true); }
+  await refresh();
+}
+
+async function removeTask(t) {
+  if (!confirm(`Видалити «${t.title}»?`)) return;
+  try { await api("DELETE", `api/tasks/${t.id}`); } catch (e) { flash(e.message, true); }
+  await refresh();
+}
+
+async function removeColumn(c) {
+  if (!confirm(`Видалити колонку «${c.title}»?`)) return;
+  try { await api("DELETE", `api/columns/${c.id}`); } catch (e) { flash(e.message, true); }
+  await refresh();
+}
+
+function openEdit(t) {
+  editingId = t.id;
+  const f = $("#editForm");
+  fillSelect($("#editColumn"), t.column);
+  f.elements.title.value = t.title;
+  f.elements.description.value = t.description;
+  f.elements.priority.value = t.priority;
+  f.elements.tag.value = t.tag;
+  f.elements.column.value = t.column;
+  $("#editDialog").showModal();
+}
+
+$("#taskForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  try {
+    await api("POST", "api/tasks", data);
+    e.target.reset();
+    $("#taskColumn").value = data.column;
+    flash("Завдання додано і записано у .txt");
+  } catch (err) { flash(err.message, true); }
+  await refresh();
+});
+
+$("#editForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  try {
+    await api("PATCH", `api/tasks/${editingId}`, Object.fromEntries(new FormData(e.target)));
+    $("#editDialog").close();
+  } catch (err) { flash(err.message, true); }
+  await refresh();
+});
+
+$("#colForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const body = { title: f.get("title") };
+  if (f.get("position")) body.position = +f.get("position");
+  if (f.get("wip_limit")) body.wip_limit = +f.get("wip_limit");
+  try {
+    const c = await api("POST", "api/columns", body);
+    $("#colDialog").close();
+    e.target.reset();
+    flash(`Колонку «${c.title}» (${c.id}) створено і записано у .txt`);
+  } catch (err) { flash(err.message, true); }
+  await refresh();
+});
+
+$("#colCancel").onclick = () => $("#colDialog").close();
+$("#editCancel").onclick = () => $("#editDialog").close();
+
+$("#saveBtn").onclick = async () => {
+  try {
+    const s = await api("POST", "api/save");
+    flash(s.in_sync ? `Записано і перевірено: ${s.lines} рядків, ${s.size} Б` : "Записано, але вміст на диску не збігається!", !s.in_sync);
+    refreshStatus();
+  } catch (e) { flash(e.message, true); }
+};
+
+refresh().catch(e => flash(e.message, true));
+</script>
+</body>
+</html>

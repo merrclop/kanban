@@ -5,37 +5,18 @@ services:
     restart: unless-stopped
     # не від root; змініть APP_UID/APP_GID у .env, якщо ваш uid не 1000 (команда id -u)
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
-    expose:
-      - "8000"
+    ports:
+      - "127.0.0.1:8090:8000"   # лише localhost для локальної перевірки; зовнішній HTTPS іде через Caddy
     environment:
       DB_FILE: /app/data/kanban.db
       ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
       SESSION_DAYS: "${SESSION_DAYS:-30}"
     volumes:
       - ./data:/app/data
+    networks:
+      - proxy
 
-  nginx:
-    image: nginx:alpine
-    container_name: kanban-nginx
-    restart: unless-stopped
-    depends_on:
-      - kanban
-    environment:
-      DOMAIN: "${DOMAIN:-kanban.crm-ads-sync-saas.dev}"
-      NGINX_ENVSUBST_FILTER: "^DOMAIN$$"
-    ports:
-      - "8090:8090"   # лише HTTPS на 8090, без конфліктів із 80/443 інших стеків
-    volumes:
-      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
-      - ./certbot/conf:/etc/letsencrypt:ro
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8081/health || exit 1"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-
-  certbot:
-    image: certbot/certbot:latest
-    profiles: ["certbot"]
-    volumes:
-      - ./certbot/conf:/etc/letsencrypt
+networks:
+  proxy:
+    name: proxy
+    external: true

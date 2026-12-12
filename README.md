@@ -1,39 +1,36 @@
-# Kanban — дошка завдань з авторизацією (FastAPI + SQLite + Nginx + Docker)
+# Kanban — дошка завдань з авторизацією (FastAPI + SQLite + Caddy + Docker)
 
-Легкий багатокористувацький Kanban-застосунок для обліку завдань у Docker. Кожен користувач має власну ізольовану дошку з колонками та завданнями. Стек працює автономно на порту **`8090` (HTTPS)**, не займає порти `80`/`443` і не конфліктує з іншими проєктами на тому ж сервері.
+Легкий багатокористувацький Kanban-застосунок для обліку завдань у Docker. Кожен користувач має власну ізольовану дошку з колонками та завданнями. Зовнішній доступ і **повністю автоматичний HTTPS (Let's Encrypt без ручних сертифікатів)** працюють через спільний reverse proxy **Caddy** на портах `80`/`443`, який обслуговує всі проєкти на сервері.
 
 ---
 
 ## Можливості
 
 - **Ізольовані дошки для кожного користувача** — реєстрація, вхід, зміна пароля (із завершенням усіх активних сесій), адміністрування через CLI.
-- **Колонки та WIP-ліміти** — базові колонки (`To Do`, `In Progress`, `Done`) створюються автоматично; можна додавати власні колонки (наприклад, «Ready for QA») із позицією та WIP-лімітом, а також видаляти порожні/додаткові колонки.
-- **Завдання** — назва, опис, пріоритет (`low`, `medium`, `high`), тег, перетягування (drag-and-drop) та переміщення між колонками.
+- **Перетягування мишкою (drag-and-drop)** — перетягування карток між колонками та зміна їх порядку всередині колонки з точною лінією вставки; перетягування самих колонок (наприклад, швидко переставити `Ready for QA` між `In Progress` та `Done`).
+- **Колонки та WIP-ліміти** — базові колонки (`To Do`, `In Progress`, `Done`) створюються автоматично; можна додавати власні колонки, редагувати назву, позицію й WIP-ліміт.
+- **Світла та темна тема** — перемикання в шапці та на екрані входу (зберігається в `localStorage`, підхоплює системну тему).
+- **Пошук і фільтри** — швидкий пошук (`/`), фільтр за пріоритетом і тегом, клавіша `N` для нового завдання, подвійний клік по картці для редагування.
 - **Експорт та імпорт `.txt`** — резервування або перенесення завдань поточного користувача у форматі JSON-рядків (до 5 МБ / 5000 завдань); повторний імпорт не створює дублів.
-- **Один файл фронтенду** — чистий HTML/CSS/JS без важких фреймворків і збірок.
-- **HTTPS «з коробки»** — Nginx із TLS 1.2/1.3, HTTP/2, HSTS та сертифікатом Let's Encrypt через DNS-01.
+- **Автоматичний HTTPS без ручних сертифікатів** — Caddy на `80`/`443` сам випускає й оновлює сертифікати Let's Encrypt для всіх доменів на сервері.
 
 ---
 
 ## Стек і архітектура
 
+- **Reverse proxy / Auto-HTTPS:** Caddy 2 (`caddy:2-alpine`) на портах `80` / `443` (спільна мережа `proxy`)
 - **Backend:** Python 3.12, FastAPI, Uvicorn (1 воркер), Pydantic
 - **База даних:** SQLite (режим `WAL`, транзакції, зовнішні ключі)
-- **Reverse proxy / TLS:** Nginx (`nginx:alpine`) на порту `8090`
-- **SSL-сертифікати:** Certbot (`certbot/certbot`) через DNS-01 (без порту `80`)
-- **Контейнеризація:** Docker Compose
+- **Фронтенд:** один файл `index.html` без важких фреймворків
 
 ```text
-Браузер (HTTPS :8090)
+Браузер (HTTPS :443, HTTP/2, HTTP/3)
    │
    ▼
-kanban-nginx (Nginx :8090 TLS -> внутрішня мережа Docker)
-   │  X-Forwarded-Proto: https, X-Real-IP, X-Forwarded-For
-   ▼
-kanban-auth (FastAPI + Uvicorn :8000, non-root)
-   │
-   ▼
-data/kanban.db (SQLite WAL)
+shared-caddy (Caddy :80/:443 — авто-HTTPS для всіх доменів сервера)
+   ├── kanban.crm-ads-sync-saas.dev  ──► kanban-auth:8000 (SQLite WAL)
+   ├── crm-ads-sync-saas.dev         ──► <контейнер іншого проєкту>
+   └── saas.crm-ads-sync-saas.dev    ──► <контейнер saas-проєкту>
 ```
 
 ---
@@ -44,184 +41,139 @@ data/kanban.db (SQLite WAL)
 | --- | --- |
 | `main.py` | FastAPI-застосунок, API-маршрути, CSRF- та security-middleware |
 | `db.py` | Схема SQLite (`users`, `sessions`, `columns`, `tasks`), підключення та транзакції |
-| `storage.py` | Бізнес-логіка дошки, колонок, WIP-лімітів, експорт/імпорт `.txt` |
+| `storage.py` | Бізнес-логіка дошки, колонок, сортування, WIP-лімітів, експорт/імпорт `.txt` |
 | `security.py` | Хешування паролів (`scrypt`), серверні сесії (`SHA-256`), rate-limiter |
 | `manage.py` | CLI для керування користувачами (`create-user`, `set-password`, `delete-user`, `list-users`) |
-| `index.html` | Вебінтерфейс Kanban (вхід, реєстрація, дошка, модальні вікна) |
+| `index.html` | Вебінтерфейс Kanban (світла/темна тема, drag-and-drop карток і колонок, пошук/фільтри) |
 | `Dockerfile` | Образ бекенду (`python:3.12-slim`), healthcheck `/health`, запуск `uvicorn` |
-| `docker-compose.yml` | Оркестрація `kanban`, `nginx` (`8090:8090`) та профільного `certbot` |
-| `nginx/default.conf.template` | Шаблон конфігу Nginx для HTTPS на порту `8090` |
-| `init-letsencrypt.sh` | Скрипт випуску/оновлення сертифіката Let's Encrypt через DNS-01 і запуску стеку |
+| `docker-compose.yml` | Стек Kanban, підключений до спільної мережі `proxy` (та `127.0.0.1:8090` локально) |
+| `proxy/docker-compose.yml` | Спільний контейнер Caddy (`80`/`443`) для всіх проєктів на сервері |
+| `proxy/Caddyfile` | Конфігурація маршрутизації доменів і автоматичного HTTPS у Caddy |
 | `.env.example` | Шаблон змінних середовища |
-| `data/` | Каталог для бази `kanban.db` (монтується в контейнер) |
-| `certbot/` | Локальне сховище сертифікатів Let's Encrypt (створюється скриптом, у `.gitignore`) |
+| `data/` | Каталог для бази `kanban.db` |
 
 ---
 
 ## Покрокова інструкція запуску на сервері
 
-Нижче приклад для домену **`kanban.crm-ads-sync-saas.dev`** і сервера **`9.205.153.108`**.
+### Крок 1. DNS (Name.com)
 
-### Крок 1. Вимоги на сервері
+Переконайтеся, що для всіх потрібних доменів створені `A`-записи на IP сервера `9.205.153.108`:
 
-Переконайтеся, що на сервері встановлені Docker та Docker Compose v2:
+| Type | Host | Answer | TTL |
+| --- | --- | --- | --- |
+| `A` | `@` (`crm-ads-sync-saas.dev`) | `9.205.153.108` | `300` |
+| `A` | `saas` (`saas.crm-ads-sync-saas.dev`) | `9.205.153.108` | `300` |
+| `A` | `kanban` (`kanban.crm-ads-sync-saas.dev`) | `9.205.153.108` | `300` |
 
-```bash
-docker --version
-docker compose version
-```
+### Крок 2. Порти на сервері
 
-### Крок 2. Налаштування DNS (Name.com)
+У фаєрволі сервера та хмарного провайдера мають бути відкриті стандартні вебпорти **`80/tcp`** та **`443/tcp`** (і за бажанням `443/udp` для HTTP/3). Порт `8090` назовні відкривати **не потрібно**.
 
-У панелі керування DNS для `crm-ads-sync-saas.dev` додайте **`A`-запис**:
-
-| Поле | Значення |
-| --- | --- |
-| **Type** | `A` |
-| **Host** | `kanban` *(панель автоматично додасть `.crm-ads-sync-saas.dev`)* |
-| **Answer** | `9.205.153.108` |
-| **TTL** | `300` |
-
-Перевірте, що запис оновився:
+### Крок 3. Створіть спільну Docker-мережу `proxy` (одноразово)
 
 ```bash
-dig +short kanban.crm-ads-sync-saas.dev
-# Очікуваний вивід: 9.205.153.108
+docker network create proxy
 ```
 
-### Крок 3. Відкриття порту `8090` у фаєрволі
-
-Якщо на сервері активний `ufw` (або фаєрвол хмарного провайдера), відкрийте TCP-порт `8090`:
+### Крок 4. Запустіть Kanban
 
 ```bash
-sudo ufw allow 8090/tcp
-sudo ufw status
-```
-
-> Порти `80` та `443` цьому проєкту **не потрібні** — інші сервіси на сервері працюватимуть без змін.
-
-### Крок 4. Підготовка проєкту та `.env`
-
-Склонуйте репозиторій (або перейдіть у папку проєкту), створіть `.env` і налаштуйте права на папку `data`:
-
-```bash
-cp .env.example .env
-```
-
-Відредагуйте `.env`:
-
-```env
-APP_UID=1000
-APP_GID=1000
-ALLOW_REGISTRATION=true
-SESSION_DAYS=30
-DOMAIN=kanban.crm-ads-sync-saas.dev
-LETSENCRYPT_EMAIL=your@email.com
-```
-
-Виставте власника для `data/` відповідно до `APP_UID`/`APP_GID` (перевірити свій UID/GID: `id -u` і `id -g`):
-
-```bash
+cd ~/kanban
+cp .env.example .env           # за потреби змініть APP_UID/APP_GID (id -u, id -g)
 sudo chown -R "$(id -u):$(id -g)" data
-```
-
-### Крок 5. Випуск SSL-сертифіката Let's Encrypt (DNS-01) і запуск
-
-Запустіть скрипт ініціалізації:
-
-```bash
-./init-letsencrypt.sh
-```
-
-> **Порада:** для пробного запуску без витрачання лімітів Let's Encrypt спершу можна виконати `STAGING=1 ./init-letsencrypt.sh`, а потім звичайний `./init-letsencrypt.sh`.
-
-Під час виконання Certbot зупиниться й попросить створити **`TXT`-запис** у Name.com:
-
-| Поле | Значення |
-| --- | --- |
-| **Type** | `TXT` |
-| **Host** | `_acme-challenge.kanban` *(без `.crm-ads-sync-saas.dev`, панель додає його сама)* |
-| **Answer** | рядок, який вивів Certbot у консолі |
-| **TTL** | `300` |
-
-1. Додайте цей `TXT`-запис у Name.com і зачекайте ~30–60 секунд.
-2. За бажанням перевірте в іншій вкладці термінала, що запис уже видно в DNS:
-   ```bash
-   dig +short TXT _acme-challenge.kanban.crm-ads-sync-saas.dev
-   ```
-3. Поверніться в консоль із Certbot і натисніть `Enter`.
-4. Після успішної перевірки скрипт автоматично збере та запустить контейнери `kanban-auth` і `kanban-nginx` на порту `8090`.
-5. Тимчасовий `TXT`-запис `_acme-challenge.kanban` у Name.com після випуску сертифіката можна видалити.
-
-### Крок 6. Перевірка роботи
-
-```bash
-docker compose ps
-curl -s https://kanban.crm-ads-sync-saas.dev:8090/health
+docker compose up -d --build
+curl -s http://127.0.0.1:8090/health
 # Очікуваний вивід: {"ok":true}
 ```
 
-Відкрийте у браузері **`https://kanban.crm-ads-sync-saas.dev:8090`** та створіть перший акаунт (або додайте користувача через CLI нижче).
+### Крок 5. Запустіть спільний Caddy reverse proxy
+
+Винесіть папку `proxy/` в окрему теку на сервері (щоб вона була спільною для всіх проєктів, наприклад `~/proxy`):
+
+```bash
+cp -r ~/kanban/proxy ~/proxy
+cd ~/proxy
+docker compose up -d
+```
+
+> Перед запуском Caddy переконайтеся, що жоден інший контейнер не займає порти `80`/`443` на хості (у інших проєктах приберіть `ports: 80:.../443:...` і підключіть їх до мережі `proxy`, як показано нижче).
+
+Caddy **автоматично** отримає сертифікат Let's Encrypt для `kanban.crm-ads-sync-saas.dev` і буде оновлювати його самостійно.
+
+### Крок 6. Перевірка
+
+```bash
+curl -s https://kanban.crm-ads-sync-saas.dev/health
+# Очікуваний вивід: {"ok":true}
+```
+
+Відкрийте у браузері **`https://kanban.crm-ads-sync-saas.dev`** (чистий HTTPS без `:8090`) та зареєструйтесь.
+
+---
+
+## Як підключити інші проєкти (`crm-ads-sync-saas.dev` і `saas.crm-ads-sync-saas.dev`) до цього ж Caddy
+
+1. У `docker-compose.yml` вашого іншого проєкту:
+   - Приберіть публікацію портів `80` і `443` на хост (вони тепер належать `shared-caddy`).
+   - Додайте вебконтейнер проєкту в зовнішню мережу `proxy`:
+     ```yaml
+     services:
+       web:
+         container_name: crm-web
+         networks:
+           - default
+           - proxy
+
+     networks:
+       proxy:
+         name: proxy
+         external: true
+     ```
+   - Перезапустіть той проєкт: `docker compose up -d`.
+2. У `~/proxy/Caddyfile` розкоментуйте блоки та вкажіть імена контейнерів і їх внутрішні порти:
+   ```caddyfile
+   crm-ads-sync-saas.dev {
+   	encode zstd gzip
+   	reverse_proxy crm-web:3000
+   }
+
+   saas.crm-ads-sync-saas.dev {
+   	encode zstd gzip
+   	reverse_proxy saas-web:80
+   }
+   ```
+3. Перезавантажте Caddy без простою:
+   ```bash
+   cd ~/proxy && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+   ```
+   Caddy сам випустить і надалі оновлюватиме HTTPS-сертифікати для всіх доданих доменів.
 
 ---
 
 ## Щоденне обслуговування
 
-### Перезапуск та оновлення коду
-
 ```bash
-docker compose up -d --build
+# Оновити й перезібрати Kanban
+cd ~/kanban && docker compose up -d --build
+
+# Логи Kanban / Caddy
+cd ~/kanban && docker compose logs -f kanban
+cd ~/proxy && docker compose logs -f caddy
 ```
-
-### Перегляд логів
-
-```bash
-docker compose logs -f
-docker compose logs -f nginx
-docker compose logs -f kanban
-```
-
-### Зупинка стеку
-
-```bash
-docker compose down
-```
-
-### Продовження SSL-сертифіката (раз на ~2–3 місяці)
-
-Сертифікати Let's Encrypt діють 90 днів. Оскільки використовується ручний DNS-01, для продовження виконайте:
-
-```bash
-./init-letsencrypt.sh
-```
-
-Додайте новий `TXT`-запис `_acme-challenge.kanban` у Name.com, натисніть `Enter` — скрипт оновить сертифікат і перезавантажить Nginx без простою.
 
 ---
 
 ## Керування користувачами (CLI)
 
 ```bash
-# Створити користувача (пароль вводиться інтерактивно)
 docker compose exec kanban python manage.py create-user alice
-
-# Змінити пароль користувача (завершує всі його активні сесії)
 docker compose exec kanban python manage.py set-password alice
-
-# Переглянути список користувачів і кількість їхніх завдань
 docker compose exec kanban python manage.py list-users
-
-# Видалити користувача разом з усіма його завданнями
 docker compose exec kanban python manage.py delete-user alice
 ```
 
-Щоб заборонити самостійну реєстрацію на екрані входу (акаунти створює лише адміністратор через `manage.py`), встановіть у `.env`:
-
-```env
-ALLOW_REGISTRATION=false
-```
-
-і перезапустіть контейнер: `docker compose up -d`.
+`ALLOW_REGISTRATION=false` у `.env` вимикає самостійну реєстрацію (тоді акаунти створює лише адміністратор через `manage.py`).
 
 ---
 
@@ -233,34 +185,29 @@ ALLOW_REGISTRATION=false
 | `APP_GID` | `1000` | GID користувача всередині контейнера `kanban` |
 | `ALLOW_REGISTRATION` | `true` | Дозволити (`true`) або вимкнути (`false`) самореєстрацію |
 | `SESSION_DAYS` | `30` | Тривалість життя сесії в днях |
-| `DOMAIN` | `kanban.crm-ads-sync-saas.dev` | Домен для `server_name` і шляху до сертифікатів у Nginx |
-| `LETSENCRYPT_EMAIL` | *(порожньо)* | Email для сповіщень Let's Encrypt про закінчення дії сертифіката |
 
 ---
 
 ## Дані, бекап та експорт/імпорт
 
 - **База даних:** `data/kanban.db` (SQLite у режимі `WAL`).
-- **Резервна копія (через зупинку стеку):**
+- **Резервна копія:**
   ```bash
   docker compose stop && cp -a data "data.bak.$(date +%F)" && docker compose start
-  ```
-- **Онлайн-бекап без зупинки (якщо встановлений `sqlite3`):**
-  ```bash
+  # або онлайн:
   sqlite3 data/kanban.db ".backup data/backup-$(date +%F).db"
   ```
-- **Експорт / Імпорт `.txt` у вебінтерфейсі:** працює лише з даними поточного користувача. Файл містить по одному JSON-об'єкту на рядок (`type: "column"` або `type: "task"`), обмеження — 5 МБ / 5000 завдань. Повторний імпорт не створює дублів.
+- **Експорт / Імпорт `.txt` у вебінтерфейсі:** працює з даними поточного користувача (до 5 МБ / 5000 завдань); повторний імпорт дублів не створює.
 
 ---
 
 ## Безпека
 
-- **Паролі:** `scrypt` (`N=16384, r=8, p=1`) із випадковою 16-байтною сіллю; для захисту від перебору існуючих логінів за часом використовується фіктивний хеш (`DUMMY_HASH`).
-- **Сесії:** випадковий 256-бітний токен у `HttpOnly`-cookie (`SameSite=Lax`, `Secure` при HTTPS); у базі даних зберігається лише його `SHA-256`.
-- **CSRF:** усі змінювальні запити (`POST`, `PATCH`, `DELETE`) вимагають заголовок `X-Requested-With: kanban`.
-- **Rate-limiting:** максимум 5 невдалих входів на пару `IP + логін` (і 30 на IP) за 5 хвилин; максимум 10 реєстрацій з однієї IP за годину. Один воркер Uvicorn забезпечує узгодженість лімітів у пам'яті.
-- **HTTP-заголовки та TLS:** `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Cache-Control: no-store` для `/api/*`, `server_tokens off`, TLS 1.2 / 1.3.
-- **Мінімальна поверхня атаки:** Swagger/OpenAPI (`/docs`, `/redoc`, `/openapi.json`) вимкнено; бекенд працює не від `root` і не публікує порт назовні (доступний лише через `nginx`).
+- **Паролі:** `scrypt` (`N=16384, r=8, p=1`) із випадковою сіллю та фіктивним хешем (`DUMMY_HASH`).
+- **Сесії:** випадковий токен у `HttpOnly`-cookie (`SameSite=Lax`, `Secure` за HTTPS); у БД зберігається лише його `SHA-256`.
+- **CSRF:** змінювальні запити (`POST`, `PATCH`, `DELETE`) вимагають заголовок `X-Requested-With: kanban`.
+- **Rate-limiting:** 5 невдалих входів на пару `IP + логін` (і 30 на IP) за 5 хв; 10 реєстрацій з IP за годину (один воркер Uvicorn).
+- **HTTP-заголовки та TLS:** `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Cache-Control: no-store` для `/api/*`; Swagger/OpenAPI вимкнено; бекенд працює не від `root`.
 
 ---
 
@@ -271,19 +218,9 @@ ALLOW_REGISTRATION=false
 | `GET /` | Вебінтерфейс Kanban |
 | `GET /health` | Перевірка стану (`{"ok": true}`) |
 | `GET /api/config` | Публічна конфігурація (`allow_registration`) |
-| `POST /api/register` | Реєстрація та створення сесії |
-| `POST /api/login` / `POST /api/logout` | Вхід / вихід |
-| `GET /api/me` / `POST /api/password` | Поточний користувач / зміна пароля |
+| `POST /api/register`, `/api/login`, `/api/logout` | Реєстрація, вхід, вихід |
+| `GET /api/me`, `POST /api/password` | Поточний користувач, зміна пароля |
 | `GET /api/board` | Колонки та завдання поточного користувача |
-| `POST /api/tasks`, `PATCH /api/tasks/{id}`, `DELETE /api/tasks/{id}` | Створення, редагування/переміщення, видалення завдання |
-| `POST /api/columns`, `DELETE /api/columns/{id}` | Додавання та видалення колонок |
+| `POST /api/tasks`, `PATCH /api/tasks/{id}`, `DELETE /api/tasks/{id}` | Створення, редагування/переміщення (у т.ч. `position`), видалення завдання |
+| `POST /api/columns`, `PATCH /api/columns/{id}`, `DELETE /api/columns/{id}` | Додавання, редагування/перестановка колонки, видалення |
 | `GET /api/export`, `POST /api/import` | Експорт та імпорт дошки у `.txt` |
-
----
-
-## Часті проблеми
-
-- **`Permission denied` на `data/kanban.db`:** виконайте `sudo chown -R 1000:1000 data` (підставивши ваші `APP_UID:APP_GID` з `.env`).
-- **Certbot не бачить `TXT`-запис:** перевірте, що в Name.com у полі **Host** вказано `_acme-challenge.kanban` (без дублювання `.crm-ads-sync-saas.dev`), і зачекайте ~1 хв перед натисканням `Enter`.
-- **`nginx` не стартує через відсутність `fullchain.pem`:** перед першим `docker compose up -d` обов'язково запустіть `./init-letsencrypt.sh`, щоб створити сертифікати у `certbot/conf/`.
-- **Не відкривається `https://kanban.crm-ads-sync-saas.dev:8090`:** перевірте, що порт `8090/tcp` відкритий у фаєрволі сервера та в панелі хмарного провайдера, а `docker compose ps` показує обидва контейнери у стані `Up (healthy)`.

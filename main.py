@@ -78,12 +78,19 @@ class TaskPatch(BaseModel):
     priority: Optional[Priority] = None
     tag: Optional[str] = Field(None, max_length=50)
     column: Optional[str] = None
+    position: Optional[int] = Field(None, ge=1)
 
 
 class ColumnIn(BaseModel):
     title: str = Field(min_length=1, max_length=60)
     position: Optional[int] = Field(None, ge=1, description="1 = перша; порожньо = в кінець")
     wip_limit: Optional[int] = Field(None, ge=1)
+
+
+class ColumnPatch(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=60)
+    position: Optional[int] = Field(None, ge=1)
+    wip_limit: Optional[int] = Field(None, ge=0)
 
 
 # ---------- допоміжне ----------
@@ -244,6 +251,11 @@ def delete_task(task_id: str, user=Depends(current_user)):
 @app.post("/api/columns", status_code=201)
 def create_column(body: ColumnIn, user=Depends(current_user)):
     return call(storage.add_column, user["id"], body.title, body.position, body.wip_limit, write=True)
+
+
+@app.patch("/api/columns/{column_id}")
+def update_column(column_id: str, body: ColumnPatch, user=Depends(current_user)):
+    return call(storage.update_column, user["id"], column_id, body.model_dump(exclude_unset=True), write=True)
 
 
 @app.delete("/api/columns/{column_id}", status_code=204)

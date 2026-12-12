@@ -4,4 +4,3 @@ __pycache__/
 data/kanban.db
 data/kanban.db-wal
 data/kanban.db-shm
-certbot/

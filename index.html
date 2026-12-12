@@ -4,77 +4,815 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kanban · Облік завдань</title>
+<script>
+(() => {
+  const saved = localStorage.getItem("kanban_theme");
+  const theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.dataset.theme = theme;
+})();
+</script>
 <style>
-:root{--line:#dfe1e6;--txt:#172b4d;--mut:#6b778c;--acc:#0c66e4}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-body{margin:0;font:14px/1.4 system-ui,sans-serif;background:#f4f5f7;color:var(--txt)}
-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px;background:#fff;border-bottom:1px solid var(--line)}
-h1{font-size:18px;margin:0}
-.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.badge{padding:4px 10px;border-radius:12px;font-size:12px;background:#dcfff1;color:#216e4e}
-.who{font-size:13px;color:var(--mut)}
-button,select,input,textarea{font:inherit}
-button,.btn{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 12px;color:inherit;text-decoration:none;display:inline-block}
-button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
-input,textarea,select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
-.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:16px 20px 8px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:8px}
-.form .wide{grid-column:1/-1}
-#msg{margin:0 20px;min-height:20px;color:#216e4e}
-#msg.err{color:#c9372c}
-#board{display:flex;gap:12px;padding:12px 20px 32px;overflow-x:auto;align-items:flex-start}
-.column{flex:0 0 280px;background:#ebecf0;border-radius:8px;padding:8px;min-height:120px}
-.column.over{outline:2px dashed var(--acc)}
-.column.full .count{color:#c9372c;font-weight:700}
-.column h2{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px;text-transform:uppercase;margin:4px 4px 8px}
-.list{display:flex;flex-direction:column;gap:8px;min-height:40px}
-.task{background:#fff;border-radius:6px;padding:8px 10px;box-shadow:0 1px 1px #091e4240;border-left:4px solid #8590a2;cursor:grab}
-.task.p-high{border-left-color:#c9372c}.task.p-medium{border-left-color:#e2b203}.task.p-low{border-left-color:#22a06b}
-.task .title{font-weight:600;word-break:break-word}
-.task p{margin:4px 0;color:var(--mut);white-space:pre-wrap;word-break:break-word}
-.pill{display:inline-block;padding:1px 8px;border-radius:10px;background:#f1f2f4;font-size:11px;margin-right:4px}
-.actions{display:flex;gap:6px;align-items:center;margin-top:6px}
-.actions select{flex:1;padding:2px 4px;font-size:12px}
-.link{border:0;background:none;color:var(--acc);padding:2px 4px;font-size:12px}
-.danger{color:#c9372c}
-.add-col{flex:0 0 56px;height:56px;font-size:28px;line-height:1;padding:0;border-radius:8px;border:2px dashed #8590a2;background:transparent;color:var(--mut)}
-dialog{border:1px solid var(--line);border-radius:10px;padding:16px;width:min(380px,92vw)}
-dialog form{display:grid;gap:8px}
-dialog label,#authForm label{display:grid;gap:2px;font-size:12px;color:var(--mut)}
-dialog .row{display:flex;gap:8px;justify-content:flex-end}
-/* екран входу */
-#auth{display:grid;place-items:center;min-height:100vh;padding:16px}
-.card{width:min(360px,100%);background:#fff;border:1px solid var(--line);border-radius:12px;padding:24px;box-shadow:0 4px 16px #091e4210}
-.card h1{text-align:center;margin-bottom:16px}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#f1f2f4;border-radius:8px;padding:4px;margin-bottom:16px}
-.tabs button{border:0;background:transparent;padding:6px}
-.tabs button.active{background:#fff;font-weight:600;box-shadow:0 1px 2px #091e4230}
-#authForm{display:grid;gap:12px}
-#authErr{margin:0;min-height:18px;color:#c9372c;font-size:13px}
-.hint{font-size:11px;color:var(--mut)}
+:root {
+  --bg: #f1f5f9;
+  --bg-grad: radial-gradient(circle at 12% 0%, #e0e7ff 0%, transparent 38%), radial-gradient(circle at 88% 0%, #dbeafe 0%, transparent 35%);
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --col-bg: #e7edf5;
+  --card-bg: #ffffff;
+  --card-hover: #ffffff;
+  --border: #d8e0ec;
+  --border-strong: #c2cedf;
+  --txt: #0f172a;
+  --txt-2: #334155;
+  --mut: #64748b;
+  --acc: #2563eb;
+  --acc-hover: #1d4ed8;
+  --acc-soft: rgba(37, 99, 235, 0.12);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.1);
+  --ok: #059669;
+  --ok-soft: rgba(5, 150, 105, 0.12);
+  --p-high: #ef4444;
+  --p-high-bg: rgba(239, 68, 68, 0.12);
+  --p-med: #d97706;
+  --p-med-bg: rgba(245, 158, 11, 0.14);
+  --p-low: #059669;
+  --p-low-bg: rgba(16, 185, 129, 0.13);
+  --tag-bg: rgba(37, 99, 235, 0.09);
+  --tag-txt: #1d4ed8;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 1px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.18);
+  --backdrop: rgba(15, 23, 42, 0.45);
+  --ring: 0 0 0 3px rgba(37, 99, 235, 0.24);
+  --radius: 12px;
+  --radius-sm: 8px;
+}
+
+[data-theme="dark"] {
+  --bg: #0b1120;
+  --bg-grad: radial-gradient(circle at 15% 0%, rgba(37, 99, 235, 0.16) 0%, transparent 40%), radial-gradient(circle at 85% 0%, rgba(139, 92, 246, 0.14) 0%, transparent 38%);
+  --surface: #111827;
+  --surface-2: #0f172a;
+  --col-bg: #131c2e;
+  --card-bg: #1c263b;
+  --card-hover: #222e47;
+  --border: #263248;
+  --border-strong: #364561;
+  --txt: #f1f5f9;
+  --txt-2: #cbd5e1;
+  --mut: #94a3b8;
+  --acc: #3b82f6;
+  --acc-hover: #60a5fa;
+  --acc-soft: rgba(59, 130, 246, 0.18);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --ok: #34d399;
+  --ok-soft: rgba(52, 211, 153, 0.15);
+  --p-high: #f87171;
+  --p-high-bg: rgba(248, 113, 113, 0.16);
+  --p-med: #fbbf24;
+  --p-med-bg: rgba(251, 191, 36, 0.15);
+  --p-low: #34d399;
+  --p-low-bg: rgba(52, 211, 153, 0.15);
+  --tag-bg: rgba(96, 165, 250, 0.15);
+  --tag-txt: #93c5fd;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.65);
+  --backdrop: rgba(2, 6, 23, 0.72);
+  --ring: 0 0 0 3px rgba(59, 130, 246, 0.32);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font: 14px/1.45 "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg);
+  background-image: var(--bg-grad);
+  background-attachment: fixed;
+  color: var(--txt);
+  transition: background-color 0.2s ease, color 0.2s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- кнопки та інпути ---------- */
+button, select, input, textarea { font: inherit; color: inherit; }
+
+button, .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--txt);
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.15s, border-color 0.15s, transform 0.1s, box-shadow 0.15s;
+  white-space: nowrap;
+}
+button:hover, .btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
+button:active, .btn:active { transform: translateY(0.5px); }
+button:focus-visible, .btn:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-color: var(--acc);
+}
+
+button.primary {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #fff;
+}
+button.primary:hover { background: var(--acc-hover); border-color: var(--acc-hover); }
+
+button.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--mut);
+  padding: 6px 8px;
+}
+button.ghost:hover { background: var(--acc-soft); color: var(--txt); border-color: transparent; }
+
+button.icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
+button.danger-btn {
+  background: var(--danger-soft);
+  border-color: transparent;
+  color: var(--danger);
+}
+button.danger-btn:hover { background: var(--danger); color: #fff; }
+
+input, textarea, select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--txt);
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+textarea { resize: vertical; }
+
+/* ---------- хедер ---------- */
+#app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--acc), #6366f1);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+  flex-shrink: 0;
+}
+.brand h1 { font-size: 16px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+.badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--txt-2);
+}
+.avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--acc-soft);
+  color: var(--acc);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  text-transform: uppercase;
+}
+
+/* ---------- панель фільтрів ---------- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 20px 6px;
+}
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.search-wrap {
+  position: relative;
+  min-width: 210px;
+  flex: 1 1 240px;
+  max-width: 340px;
+}
+.search-wrap svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--mut);
+  pointer-events: none;
+}
+.search-wrap input {
+  padding-left: 32px;
+  padding-right: 28px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.search-clear {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  border-radius: 50%;
+}
+.search-clear:hover { background: var(--acc-soft); color: var(--txt); }
+
+.seg {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.seg button:hover { color: var(--txt); background: var(--surface-2); }
+.seg button.active {
+  background: var(--acc);
+  color: #fff;
+}
+
+.tag-select {
+  width: auto;
+  min-width: 128px;
+  background: var(--surface);
+  font-size: 13px;
+  padding: 7px 10px;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- дошка ---------- */
+#board {
+  flex: 1;
+  display: flex;
+  gap: 14px;
+  padding: 12px 20px 32px;
+  overflow-x: auto;
+  align-items: flex-start;
+}
+
+#board::-webkit-scrollbar { height: 10px; }
+#board::-webkit-scrollbar-track { background: transparent; }
+#board::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+
+.column {
+  position: relative;
+  flex: 0 0 308px;
+  background: var(--col-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 152px);
+  transition: border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s;
+}
+.column.over {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 2px var(--acc-soft);
+}
+.column.col-dragging {
+  opacity: 0.42;
+  transform: scale(0.985);
+}
+.column.col-drop-before::before,
+.column.col-drop-after::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--acc);
+  box-shadow: 0 0 10px var(--acc);
+  pointer-events: none;
+}
+.column.col-drop-before::before { left: -9px; }
+.column.col-drop-after::after { right: -9px; }
+
+.col-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 4px 2px;
+  cursor: grab;
+  user-select: none;
+}
+.col-head:active { cursor: grabbing; }
+
+.col-grip {
+  color: var(--mut);
+  opacity: 0.55;
+  display: inline-flex;
+  flex-shrink: 0;
+  transition: opacity 0.15s;
+}
+.col-head:hover .col-grip { opacity: 1; }
+
+.col-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.col-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--txt-2);
+  margin: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--mut);
+  border: 1px solid var(--border);
+}
+.column.full .count {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: transparent;
+}
+
+.col-menu-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  opacity: 0.65;
+}
+.col-menu-btn:hover { opacity: 1; background: var(--surface); color: var(--txt); }
+
+.wip-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  margin: 0 4px;
+}
+.wip-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--acc);
+  border-radius: 999px;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+.column.full .wip-bar > span { background: var(--danger); }
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 52px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.list::-webkit-scrollbar { width: 6px; }
+.list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+
+.empty-hint {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--mut);
+  user-select: none;
+}
+
+/* індикатор місця вставки картки */
+.drop-line {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--acc);
+  box-shadow: 0 0 8px var(--acc);
+  pointer-events: none;
+  margin: -2px 0;
+}
+
+/* ---------- картка ---------- */
+.task {
+  position: relative;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--mut);
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow-sm);
+  cursor: grab;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease, opacity 0.14s ease, border-color 0.14s ease;
+}
+.task:hover {
+  background: var(--card-hover);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+.task:active { cursor: grabbing; }
+.task.dragging {
+  opacity: 0.35;
+  transform: scale(0.97);
+  box-shadow: none;
+}
+.task.p-high { border-left-color: var(--p-high); }
+.task.p-medium { border-left-color: var(--p-med); }
+.task.p-low { border-left-color: var(--p-low); }
+
+.task-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.task .title {
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.35;
+  word-break: break-word;
+  color: var(--txt);
+}
+.task-quick {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.15s;
+  flex-shrink: 0;
+}
+.task:hover .task-quick, .task:focus-within .task-quick { opacity: 1; }
+.task-quick button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  border-radius: 6px;
+}
+.task-quick button:hover { background: var(--acc-soft); color: var(--acc); }
+.task-quick button.del:hover { background: var(--danger-soft); color: var(--danger); }
+
+.task p {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--mut);
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.task-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 9px;
+}
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.pill.prio-high { background: var(--p-high-bg); color: var(--p-high); }
+.pill.prio-medium { background: var(--p-med-bg); color: var(--p-med); }
+.pill.prio-low { background: var(--p-low-bg); color: var(--p-low); }
+.pill.tag { background: var(--tag-bg); color: var(--tag-txt); }
+
+.task-date {
+  font-size: 11px;
+  color: var(--mut);
+  margin-left: auto;
+}
+
+.add-card-btn {
+  width: 100%;
+  justify-content: flex-start;
+  background: transparent;
+  border: 1px dashed transparent;
+  color: var(--mut);
+  padding: 7px 8px;
+  font-size: 13px;
+  border-radius: var(--radius-sm);
+}
+.add-card-btn:hover {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--txt);
+}
+
+.add-col {
+  flex: 0 0 260px;
+  min-height: 54px;
+  border-radius: var(--radius);
+  border: 2px dashed var(--border-strong);
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+  color: var(--mut);
+  font-weight: 600;
+  font-size: 13px;
+}
+.add-col:hover {
+  border-color: var(--acc);
+  color: var(--acc);
+  background: var(--acc-soft);
+}
+
+/* ---------- діалоги ---------- */
+dialog {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 0;
+  width: min(440px, 92vw);
+  background: var(--surface);
+  color: var(--txt);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+dialog::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(4px);
+}
+dialog[open] { animation: pop 0.16s ease-out; }
+@keyframes pop {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+dialog form {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+}
+.dlg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dlg-head strong { font-size: 16px; font-weight: 700; }
+dialog label, #authForm label {
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--txt-2);
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+dialog .row {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+  margin-top: 4px;
+}
+dialog .row .spacer { margin-right: auto; }
+
+/* ---------- тост ---------- */
+#toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 50;
+  max-width: min(380px, calc(100vw - 40px));
+  padding: 11px 16px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--ok);
+  color: var(--txt);
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+#toast.show { opacity: 1; transform: none; pointer-events: auto; }
+#toast.err { border-left-color: var(--danger); }
+
+/* ---------- екран входу ---------- */
+#auth {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 20px;
+}
+.auth-theme {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+}
+.card {
+  width: min(390px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 28px;
+  box-shadow: var(--shadow-lg);
+}
+.card-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.card-brand .logo { width: 42px; height: 42px; border-radius: 12px; }
+.card-brand h1 { font-size: 20px; margin: 0; }
+.card-brand p { margin: 0; font-size: 13px; color: var(--mut); }
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px;
+  margin-bottom: 18px;
+}
+.tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  padding: 7px;
+  border-radius: 7px;
+}
+.tabs button.active {
+  background: var(--surface);
+  color: var(--txt);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+#authForm { display: grid; gap: 14px; }
+#authErr { margin: 0; min-height: 18px; color: var(--danger); font-size: 13px; }
+.hint { font-size: 11.5px; color: var(--mut); font-weight: 400; }
+
+/* ---------- адаптивність ---------- */
+@media (max-width: 680px) {
+  header, .toolbar, #board { padding-left: 12px; padding-right: 12px; }
+  .column { flex: 0 0 84vw; }
+  .badge { display: none; }
+  .task-quick { opacity: 1; }
+  .grid-2 { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
 
 <!-- ВХІД / РЕЄСТРАЦІЯ -->
 <div id="auth" hidden>
+  <button type="button" class="icon-btn auth-theme" data-theme-toggle title="Перемкнути тему" aria-label="Перемкнути тему"></button>
   <div class="card">
-    <h1>Kanban · Облік завдань</h1>
+    <div class="card-brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="18" rx="1.5"/><rect x="11" y="3" width="4" height="11" rx="1.5"/><rect x="17" y="3" width="4" height="15" rx="1.5"/></svg>
+      </div>
+      <h1>Kanban</h1>
+      <p>Персональна дошка обліку завдань</p>
+    </div>
     <div class="tabs">
       <button type="button" id="tabLogin" class="active">Вхід</button>
       <button type="button" id="tabReg">Реєстрація</button>
     </div>
     <form id="authForm">
       <label>Логін
-        <input name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false">
+        <input name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="username">
         <span class="hint" id="userHint" hidden>3–32 символи: латиниця, цифри, . _ -</span>
       </label>
       <label>Пароль
-        <input name="password" type="password" required maxlength="128" autocomplete="current-password">
+        <input name="password" type="password" required maxlength="128" autocomplete="current-password" placeholder="••••••••">
         <span class="hint" id="passHint" hidden>Щонайменше 8 символів</span>
       </label>
       <p id="authErr" role="alert"></p>
-      <button class="primary" id="authSubmit">Увійти</button>
+      <button class="primary" id="authSubmit" style="padding:10px">Увійти</button>
     </form>
   </div>
 </div>
@@ -82,71 +820,144 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end}
 <!-- ЗАСТОСУНОК -->
 <div id="app" hidden>
   <header>
-    <h1>Kanban · Облік завдань</h1>
-    <div class="tools">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="18" rx="1.5"/><rect x="11" y="3" width="4" height="11" rx="1.5"/><rect x="17" y="3" width="4" height="15" rx="1.5"/></svg>
+      </div>
+      <h1>Kanban</h1>
       <span id="badge" class="badge">…</span>
-      <a class="btn" href="api/export" download="tasks.txt" title="Завантажити свої завдання у .txt">Експорт .txt</a>
-      <button id="importBtn" title="Завантажити завдання з .txt">Імпорт .txt</button>
+    </div>
+    <div class="tools">
+      <button type="button" class="icon-btn" data-theme-toggle title="Перемкнути тему (світла / темна)" aria-label="Перемкнути тему"></button>
+      <a class="btn" href="api/export" download="tasks.txt" title="Експортувати завдання у .txt">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Експорт
+      </a>
+      <button type="button" id="importBtn" title="Імпортувати завдання з .txt">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Імпорт
+      </button>
       <input id="importFile" type="file" accept=".txt,text/plain" hidden>
-      <span class="who">👤 <span id="who"></span></span>
-      <button id="pwBtn">Пароль</button>
-      <button id="logoutBtn">Вийти</button>
+      <span class="user-chip"><span class="avatar" id="whoInit">U</span><span id="who"></span></span>
+      <button type="button" id="pwBtn" title="Змінити пароль">Пароль</button>
+      <button type="button" id="logoutBtn">Вийти</button>
     </div>
   </header>
 
-  <form id="taskForm" class="form">
-    <input name="title" placeholder="Назва завдання *" required maxlength="200" class="wide">
-    <textarea name="description" placeholder="Опис" rows="2" class="wide"></textarea>
-    <select name="priority">
-      <option value="low">Пріоритет: low</option>
-      <option value="medium" selected>Пріоритет: medium</option>
-      <option value="high">Пріоритет: high</option>
-    </select>
-    <input name="tag" placeholder="Тег (напр. backend)" maxlength="50">
-    <select name="column" id="taskColumn"></select>
-    <button class="primary">Додати завдання</button>
-  </form>
-  <p id="msg" role="status"></p>
+  <div class="toolbar">
+    <div class="filters">
+      <div class="search-wrap">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="searchInput" type="search" placeholder="Пошук завдань… (клавіша /)" autocomplete="off">
+        <button type="button" id="searchClear" class="search-clear" hidden aria-label="Очистити пошук">✕</button>
+      </div>
+      <div class="seg" id="prioFilter" role="group" aria-label="Фільтр за пріоритетом">
+        <button type="button" data-prio="" class="active">Усі</button>
+        <button type="button" data-prio="high">Високий</button>
+        <button type="button" data-prio="medium">Середній</button>
+        <button type="button" data-prio="low">Низький</button>
+      </div>
+      <select id="tagFilter" class="tag-select" aria-label="Фільтр за тегом">
+        <option value="">Усі теги</option>
+      </select>
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" id="addColTopBtn">+ Колонка</button>
+      <button type="button" id="newTaskBtn" class="primary" title="Нове завдання (клавіша N)">+ Нове завдання</button>
+    </div>
+  </div>
+
   <main id="board"></main>
 </div>
 
-<dialog id="colDialog">
-  <form id="colForm">
-    <strong>Новий Kanban-модуль</strong>
-    <label>Назва *<input name="title" required maxlength="60" placeholder="Ready for QA"></label>
-    <label>Позиція (1 = перша, порожньо = в кінець)<input name="position" type="number" min="1"></label>
-    <label>WIP-ліміт (необов'язково)<input name="wip_limit" type="number" min="1"></label>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- ДІАЛОГ: НОВЕ ЗАВДАННЯ -->
+<dialog id="taskDialog">
+  <form id="taskForm">
+    <div class="dlg-head">
+      <strong>Нове завдання</strong>
+      <button type="button" class="ghost icon-btn" data-close="taskDialog" aria-label="Закрити">✕</button>
+    </div>
+    <label>Назва *<input name="title" required maxlength="200" placeholder="Наприклад: Перевірити оплату"></label>
+    <label>Опис<textarea name="description" rows="3" maxlength="5000" placeholder="Деталі завдання (необов'язково)"></textarea></label>
+    <div class="grid-2">
+      <label>Пріоритет
+        <select name="priority">
+          <option value="low">Низький</option>
+          <option value="medium" selected>Середній</option>
+          <option value="high">Високий</option>
+        </select>
+      </label>
+      <label>Колонка<select name="column" id="taskColumn"></select></label>
+    </div>
+    <label>Тег<input name="tag" maxlength="50" placeholder="backend, ui, qa…"></label>
     <div class="row">
-      <button type="button" id="colCancel">Скасувати</button>
-      <button class="primary">Створити</button>
+      <button type="button" data-close="taskDialog">Скасувати</button>
+      <button class="primary">Додати завдання</button>
     </div>
   </form>
 </dialog>
 
+<!-- ДІАЛОГ: РЕДАГУВАННЯ ЗАВДАННЯ -->
 <dialog id="editDialog">
   <form id="editForm">
-    <strong>Редагування завдання</strong>
-    <label>Назва<input name="title" required maxlength="200"></label>
-    <label>Опис<textarea name="description" rows="3"></textarea></label>
-    <label>Пріоритет
-      <select name="priority"><option>low</option><option>medium</option><option>high</option></select>
-    </label>
+    <div class="dlg-head">
+      <strong>Редагування завдання</strong>
+      <button type="button" class="ghost icon-btn" data-close="editDialog" aria-label="Закрити">✕</button>
+    </div>
+    <label>Назва *<input name="title" required maxlength="200"></label>
+    <label>Опис<textarea name="description" rows="4" maxlength="5000"></textarea></label>
+    <div class="grid-2">
+      <label>Пріоритет
+        <select name="priority">
+          <option value="low">Низький</option>
+          <option value="medium">Середній</option>
+          <option value="high">Високий</option>
+        </select>
+      </label>
+      <label>Колонка<select name="column" id="editColumn"></select></label>
+    </div>
     <label>Тег<input name="tag" maxlength="50"></label>
-    <label>Колонка<select name="column" id="editColumn"></select></label>
     <div class="row">
-      <button type="button" id="editCancel">Скасувати</button>
+      <button type="button" id="editDeleteBtn" class="danger-btn spacer">Видалити</button>
+      <button type="button" data-close="editDialog">Скасувати</button>
       <button class="primary">Зберегти</button>
     </div>
   </form>
 </dialog>
 
+<!-- ДІАЛОГ: СТВОРЕННЯ / РЕДАГУВАННЯ КОЛОНКИ -->
+<dialog id="colDialog">
+  <form id="colForm">
+    <div class="dlg-head">
+      <strong id="colDlgTitle">Нова колонка</strong>
+      <button type="button" class="ghost icon-btn" data-close="colDialog" aria-label="Закрити">✕</button>
+    </div>
+    <label>Назва *<input name="title" required maxlength="60" placeholder="Ready for QA"></label>
+    <div class="grid-2">
+      <label>Позиція (1 = перша)<input name="position" type="number" min="1" placeholder="в кінець"></label>
+      <label>WIP-ліміт<input name="wip_limit" type="number" min="1" placeholder="без ліміту"></label>
+    </div>
+    <div class="row">
+      <button type="button" id="colDeleteBtn" class="danger-btn spacer" hidden>Видалити</button>
+      <button type="button" data-close="colDialog">Скасувати</button>
+      <button class="primary" id="colSubmitBtn">Створити</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ДІАЛОГ: ЗМІНА ПАРОЛЯ -->
 <dialog id="pwDialog">
   <form id="pwForm">
-    <strong>Зміна пароля</strong>
+    <div class="dlg-head">
+      <strong>Зміна пароля</strong>
+      <button type="button" class="ghost icon-btn" data-close="pwDialog" aria-label="Закрити">✕</button>
+    </div>
     <label>Поточний пароль<input name="old_password" type="password" required autocomplete="current-password" maxlength="128"></label>
     <label>Новий пароль (від 8 символів)<input name="new_password" type="password" required minlength="8" autocomplete="new-password" maxlength="128"></label>
     <div class="row">
-      <button type="button" id="pwCancel">Скасувати</button>
+      <button type="button" data-close="pwDialog">Скасувати</button>
       <button class="primary">Змінити</button>
     </div>
   </form>
@@ -154,11 +965,47 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end}
 
 <script>
 const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
 const BASE_IDS = ["todo", "in_progress", "done"];
+const PRIO_LABEL = { high: "Високий", medium: "Середній", low: "Низький" };
+const COL_COLORS = {
+  todo: "#64748b",
+  in_progress: "#3b82f6",
+  done: "#10b981",
+};
+const EXTRA_COLORS = ["#8b5cf6", "#f59e0b", "#ec4899", "#06b6d4", "#f97316"];
+
 let board = { columns: [] };
-let editingId = null;
+let editingTask = null;
+let editingCol = null;
 let mode = "login";
 let allowReg = true;
+let filters = { q: "", prio: "", tag: "" };
+let drag = null;
+const dropLine = document.createElement("div");
+dropLine.className = "drop-line";
+
+/* ---------- тема ---------- */
+const SUN_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+const MOON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
+function syncThemeButtons() {
+  const isDark = document.documentElement.dataset.theme === "dark";
+  $$("[data-theme-toggle]").forEach(btn => {
+    btn.innerHTML = isDark ? SUN_SVG : MOON_SVG;
+    btn.title = isDark ? "Увімкнути світлу тему" : "Увімкнути темну тему";
+  });
+}
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("kanban_theme", next);
+  syncThemeButtons();
+}
+
+$$("[data-theme-toggle]").forEach(btn => btn.addEventListener("click", toggleTheme));
+syncThemeButtons();
 
 /* ---------- мережа ---------- */
 async function api(method, url, body, raw = false) {
@@ -186,22 +1033,30 @@ async function api(method, url, body, raw = false) {
 function el(tag, props = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
+    if (v === false || v == null) continue;
     if (k === "class") n.className = v;
+    else if (k === "html") n.innerHTML = v;
     else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
-    else n.setAttribute(k, v);
+    else n.setAttribute(k, v === true ? "" : v);
   }
   n.append(...kids);
   return n;
 }
 
-let flashTimer;
+let toastTimer;
 function flash(text, isErr = false) {
-  const m = $("#msg");
-  m.textContent = text;
-  m.className = isErr ? "err" : "";
-  clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => (m.textContent = ""), 6000);
+  const t = $("#toast");
+  t.textContent = text;
+  t.className = "show" + (isErr ? " err" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 4200);
 }
+
+/* ---------- діалоги ---------- */
+$$("[data-close]").forEach(b => b.addEventListener("click", () => $("#" + b.dataset.close).close()));
+$$("dialog").forEach(d => {
+  d.addEventListener("click", e => { if (e.target === d) d.close(); });
+});
 
 /* ---------- вхід / реєстрація ---------- */
 function setMode(m) {
@@ -241,6 +1096,7 @@ $("#authForm").addEventListener("submit", async e => {
 async function start() {
   const me = await api("GET", "api/me");
   $("#who").textContent = me.username;
+  $("#whoInit").textContent = (me.username[0] || "U").toUpperCase();
   $("#auth").hidden = true;
   $("#app").hidden = false;
   await refresh();
@@ -251,8 +1107,7 @@ $("#logoutBtn").onclick = async () => {
   showAuth();
 };
 
-$("#pwBtn").onclick = () => $("#pwDialog").showModal();
-$("#pwCancel").onclick = () => $("#pwDialog").close();
+$("#pwBtn").onclick = () => { $("#pwForm").reset(); $("#pwDialog").showModal(); };
 $("#pwForm").addEventListener("submit", async e => {
   e.preventDefault();
   try {
@@ -263,89 +1118,320 @@ $("#pwForm").addEventListener("submit", async e => {
   } catch (err) { flash(err.message, true); }
 });
 
-/* ---------- дошка ---------- */
+/* ---------- фільтри ---------- */
+function matchesFilter(t) {
+  if (filters.prio && t.priority !== filters.prio) return false;
+  if (filters.tag && t.tag !== filters.tag) return false;
+  if (filters.q) {
+    const hay = `${t.title}\n${t.description}\n${t.tag}`.toLowerCase();
+    if (!hay.includes(filters.q)) return false;
+  }
+  return true;
+}
+
+function syncTagFilter() {
+  const sel = $("#tagFilter");
+  const cur = filters.tag;
+  const tags = [...new Set(board.columns.flatMap(c => c.tasks.map(t => t.tag)).filter(Boolean))].sort();
+  sel.replaceChildren(el("option", { value: "" }, "Усі теги"), ...tags.map(tg => el("option", { value: tg }, "#" + tg)));
+  sel.value = tags.includes(cur) ? cur : "";
+  filters.tag = sel.value;
+}
+
+$("#searchInput").addEventListener("input", e => {
+  filters.q = e.target.value.trim().toLowerCase();
+  $("#searchClear").hidden = !e.target.value;
+  renderBoard();
+});
+$("#searchClear").onclick = () => {
+  $("#searchInput").value = "";
+  filters.q = "";
+  $("#searchClear").hidden = true;
+  renderBoard();
+};
+$("#prioFilter").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-prio]");
+  if (!btn) return;
+  filters.prio = btn.dataset.prio;
+  $$("#prioFilter button").forEach(b => b.classList.toggle("active", b === btn));
+  renderBoard();
+});
+$("#tagFilter").addEventListener("change", e => {
+  filters.tag = e.target.value;
+  renderBoard();
+});
+
+/* ---------- допоміжні ---------- */
 function fillSelect(sel, keep) {
   const cur = keep ?? sel.value;
   sel.replaceChildren(...board.columns.map(c => el("option", { value: c.id }, c.title)));
   if (board.columns.some(c => c.id === cur)) sel.value = cur;
 }
 
+function colColor(col, idx) {
+  return COL_COLORS[col.id] || EXTRA_COLORS[idx % EXTRA_COLORS.length];
+}
+
+function shortDate(iso) {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleDateString("uk-UA", { day: "2-digit", month: "short" });
+  } catch { return ""; }
+}
+
+function clearDragUI() {
+  dropLine.remove();
+  $$(".over").forEach(n => n.classList.remove("over"));
+  $$(".dragging").forEach(n => n.classList.remove("dragging"));
+  $$(".col-dragging").forEach(n => n.classList.remove("col-dragging"));
+  $$(".col-drop-before, .col-drop-after").forEach(n => n.classList.remove("col-drop-before", "col-drop-after"));
+}
+
+/* ---------- рендер карток та колонок ---------- */
+const EDIT_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
+const TRASH_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+const GRIP_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
+const GEAR_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+
 function cardEl(t) {
-  const sel = el("select", { title: "Змінити статус" },
-    ...board.columns.map(c => el("option", { value: c.id }, c.title)));
-  sel.value = t.column;
-  sel.addEventListener("change", () => moveTask(t.id, sel.value));
-  const card = el("article", { class: "task p-" + t.priority, draggable: "true" },
-    el("div", { class: "title" }, t.title),
+  const card = el("article", {
+    class: "task p-" + t.priority,
+    draggable: "true",
+    "data-task-id": t.id,
+  },
+    el("div", { class: "task-top" },
+      el("div", { class: "title" }, t.title),
+      el("div", { class: "task-quick" },
+        el("button", { type: "button", title: "Редагувати", html: EDIT_SVG, onclick: e => { e.stopPropagation(); openEditTask(t); } }),
+        el("button", { type: "button", class: "del", title: "Видалити", html: TRASH_SVG, onclick: e => { e.stopPropagation(); removeTask(t); } })
+      )
+    ),
     t.description ? el("p", {}, t.description) : "",
-    el("div", { class: "meta" },
-      el("span", { class: "pill" }, t.priority),
-      t.tag ? el("span", { class: "pill" }, "#" + t.tag) : ""),
-    el("div", { class: "actions" }, sel,
-      el("button", { class: "link", onclick: () => openEdit(t) }, "Редагувати"),
-      el("button", { class: "link danger", onclick: () => removeTask(t) }, "Видалити")));
-  card.addEventListener("dragstart", e => e.dataTransfer.setData("text/plain", t.id));
+    el("div", { class: "task-foot" },
+      el("div", { class: "meta" },
+        el("span", { class: "pill prio-" + t.priority }, PRIO_LABEL[t.priority] || t.priority),
+        t.tag ? el("span", { class: "pill tag" }, "#" + t.tag) : ""
+      ),
+      el("span", { class: "task-date", title: t.updated_at || "" }, shortDate(t.updated_at || t.created_at))
+    )
+  );
+
+  card.addEventListener("dblclick", () => openEditTask(t));
+  card.addEventListener("dragstart", e => {
+    e.stopPropagation();
+    drag = { type: "task", id: t.id, fromCol: t.column };
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", t.id);
+    requestAnimationFrame(() => card.classList.add("dragging"));
+  });
+  card.addEventListener("dragend", () => {
+    drag = null;
+    clearDragUI();
+  });
   return card;
 }
 
-function columnEl(col) {
-  const limit = col.wip_limit;
-  const full = limit && col.tasks.length >= limit;
-  const head = el("h2", {}, el("span", {}, col.title),
-    el("span", { class: "count" }, limit ? `${col.tasks.length}/${limit}` : String(col.tasks.length)));
-  if (!BASE_IDS.includes(col.id) && col.tasks.length === 0) {
-    head.append(el("button", { class: "link danger", title: "Видалити колонку",
-      onclick: () => removeColumn(col) }, "✕"));
+function getDropAfterElement(list, y) {
+  const cards = [...list.querySelectorAll(".task:not(.dragging)")];
+  for (const c of cards) {
+    const r = c.getBoundingClientRect();
+    if (y < r.top + r.height / 2) return c;
   }
-  const box = el("section", { class: "column" + (full ? " full" : "") },
-    head, el("div", { class: "list" }, ...col.tasks.map(cardEl)));
-  box.addEventListener("dragover", e => { e.preventDefault(); box.classList.add("over"); });
-  box.addEventListener("dragleave", e => { if (!box.contains(e.relatedTarget)) box.classList.remove("over"); });
-  box.addEventListener("drop", e => {
-    e.preventDefault();
-    box.classList.remove("over");
-    const id = e.dataTransfer.getData("text/plain");
-    if (id) moveTask(id, col.id);
+  return null;
+}
+
+function columnEl(col, colIdx) {
+  const visible = col.tasks.filter(matchesFilter);
+  const limit = col.wip_limit;
+  const full = Boolean(limit && col.tasks.length >= limit);
+  const dot = el("span", { class: "col-dot" });
+  dot.style.background = colColor(col, colIdx);
+
+  const head = el("div", { class: "col-head", draggable: "true", title: "Перетягніть заголовок, щоб змінити позицію колонки" },
+    el("span", { class: "col-grip", html: GRIP_SVG }),
+    dot,
+    el("h2", { class: "col-title" }, col.title),
+    el("span", { class: "count" }, limit ? `${col.tasks.length}/${limit}` : String(col.tasks.length)),
+    el("button", {
+      type: "button",
+      class: "col-menu-btn",
+      title: "Налаштування колонки (назва, позиція, WIP)",
+      html: GEAR_SVG,
+      onclick: e => { e.stopPropagation(); openEditCol(col); }
+    })
+  );
+
+  const list = el("div", { class: "list" },
+    ...(visible.length
+      ? visible.map(cardEl)
+      : [el("div", { class: "empty-hint" },
+          (filters.q || filters.prio || filters.tag) ? "Немає завдань за фільтром" : "Перетягніть картку сюди")])
+  );
+
+  let wipBar = "";
+  if (limit) {
+    const pct = Math.min(100, Math.round((col.tasks.length / limit) * 100));
+    const fill = el("span");
+    fill.style.width = pct + "%";
+    wipBar = el("div", { class: "wip-bar" }, fill);
+  }
+
+  const addBtn = el("button", {
+    type: "button",
+    class: "add-card-btn",
+    onclick: () => openNewTask(col.id)
+  }, "+ Додати картку");
+
+  const box = el("section", { class: "column" + (full ? " full" : ""), "data-col-id": col.id },
+    head, wipBar, list, addBtn);
+
+  /* --- перетягування КОЛОНКИ --- */
+  head.addEventListener("dragstart", e => {
+    if (e.target.closest("button")) { e.preventDefault(); return; }
+    drag = { type: "column", id: col.id, fromIdx: colIdx };
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", "col:" + col.id);
+    if (e.dataTransfer.setDragImage) e.dataTransfer.setDragImage(box, 24, 24);
+    requestAnimationFrame(() => box.classList.add("col-dragging"));
   });
+  head.addEventListener("dragend", () => {
+    drag = null;
+    clearDragUI();
+  });
+
+  /* --- прийом карток ТА колонок --- */
+  box.addEventListener("dragover", e => {
+    if (!drag) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+
+    if (drag.type === "column") {
+      if (drag.id === col.id) return;
+      const r = box.getBoundingClientRect();
+      const before = e.clientX < r.left + r.width / 2;
+      box.classList.toggle("col-drop-before", before);
+      box.classList.toggle("col-drop-after", !before);
+      return;
+    }
+
+    if (drag.type === "task") {
+      box.classList.add("over");
+      const afterEl = getDropAfterElement(list, e.clientY);
+      if (afterEl) list.insertBefore(dropLine, afterEl);
+      else list.appendChild(dropLine);
+    }
+  });
+
+  box.addEventListener("dragleave", e => {
+    if (!box.contains(e.relatedTarget)) {
+      box.classList.remove("over", "col-drop-before", "col-drop-after");
+      if (list.contains(dropLine)) dropLine.remove();
+    }
+  });
+
+  box.addEventListener("drop", async e => {
+    if (!drag) return;
+    e.preventDefault();
+
+    if (drag.type === "column") {
+      const fromId = drag.id;
+      const fromIdx = drag.fromIdx;
+      const r = box.getBoundingClientRect();
+      const before = e.clientX < r.left + r.width / 2;
+      clearDragUI();
+      drag = null;
+      if (fromId === col.id) return;
+      let targetIdx = before ? colIdx : colIdx + 1;
+      if (fromIdx < targetIdx) targetIdx -= 1;
+      if (targetIdx === fromIdx) return;
+      await reorderColumn(fromId, targetIdx + 1);
+      return;
+    }
+
+    if (drag.type === "task") {
+      const taskId = drag.id;
+      const fromCol = drag.fromCol;
+      const afterEl = getDropAfterElement(list, e.clientY);
+      clearDragUI();
+      drag = null;
+
+      // Обчислюємо точну 1-based позицію в реальному списку col.tasks (без самої картки)
+      const others = col.tasks.filter(t => t.id !== taskId);
+      let newPos = others.length + 1;
+      if (afterEl) {
+        const afterId = afterEl.dataset.taskId;
+        const idx = others.findIndex(t => t.id === afterId);
+        if (idx !== -1) newPos = idx + 1;
+      }
+      if (fromCol === col.id) {
+        const oldIdx = col.tasks.findIndex(t => t.id === taskId);
+        if (oldIdx + 1 === newPos) return;
+      }
+      await moveTask(taskId, col.id, newPos);
+    }
+  });
+
   return box;
 }
 
-function render() {
-  $("#board").replaceChildren(...board.columns.map(columnEl),
-    el("button", { class: "add-col", title: "Додати колонку", "aria-label": "Додати колонку",
-      onclick: () => $("#colDialog").showModal() }, "+"));
-  fillSelect($("#taskColumn"));
-  const n = board.columns.reduce((s, c) => s + c.tasks.length, 0);
-  $("#badge").textContent = `✔ збережено в БД · ${board.columns.length} кол., ${n} зав.`;
+function renderBoard() {
+  $("#board").replaceChildren(
+    ...board.columns.map((c, i) => columnEl(c, i)),
+    el("button", {
+      type: "button",
+      class: "add-col",
+      onclick: () => openNewCol()
+    }, "+ Додати колонку")
+  );
+  const total = board.columns.reduce((s, c) => s + c.tasks.length, 0);
+  $("#badge").textContent = `${board.columns.length} кол. · ${total} зав.`;
 }
 
 async function refresh() {
   try {
     board = await api("GET", "api/board");
-    render();
+    syncTagFilter();
+    renderBoard();
   } catch (e) { if (e.status !== 401) flash(e.message, true); }
 }
 
-async function moveTask(id, column) {
-  try { await api("PATCH", `api/tasks/${id}`, { column }); }
-  catch (e) { flash(e.message, true); }
+/* ---------- операції ---------- */
+async function moveTask(id, column, position) {
+  try {
+    const body = { column };
+    if (position != null) body.position = position;
+    await api("PATCH", `api/tasks/${id}`, body);
+  } catch (e) { flash(e.message, true); }
+  await refresh();
+}
+
+async function reorderColumn(colId, position) {
+  try {
+    await api("PATCH", `api/columns/${colId}`, { position });
+  } catch (e) { flash(e.message, true); }
   await refresh();
 }
 
 async function removeTask(t) {
-  if (!confirm(`Видалити «${t.title}»?`)) return;
-  try { await api("DELETE", `api/tasks/${t.id}`); } catch (e) { flash(e.message, true); }
+  if (!confirm(`Видалити завдання «${t.title}»?`)) return;
+  try {
+    await api("DELETE", `api/tasks/${t.id}`);
+    flash("Завдання видалено");
+  } catch (e) { flash(e.message, true); }
   await refresh();
 }
 
-async function removeColumn(c) {
-  if (!confirm(`Видалити колонку «${c.title}»?`)) return;
-  try { await api("DELETE", `api/columns/${c.id}`); } catch (e) { flash(e.message, true); }
-  await refresh();
+/* ---------- модалки завдань ---------- */
+function openNewTask(colId) {
+  const f = $("#taskForm");
+  f.reset();
+  fillSelect($("#taskColumn"), colId || (board.columns[0] && board.columns[0].id));
+  $("#taskDialog").showModal();
+  f.elements.title.focus();
 }
 
-function openEdit(t) {
-  editingId = t.id;
+function openEditTask(t) {
+  editingTask = t;
   const f = $("#editForm");
   fillSelect($("#editColumn"), t.column);
   f.elements.title.value = t.title;
@@ -354,15 +1440,18 @@ function openEdit(t) {
   f.elements.tag.value = t.tag;
   f.elements.column.value = t.column;
   $("#editDialog").showModal();
+  f.elements.title.focus();
 }
+
+$("#newTaskBtn").onclick = () => openNewTask();
 
 $("#taskForm").addEventListener("submit", async e => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
   try {
     await api("POST", "api/tasks", data);
+    $("#taskDialog").close();
     e.target.reset();
-    $("#taskColumn").value = data.column;
     flash("Завдання додано");
   } catch (err) { flash(err.message, true); }
   await refresh();
@@ -370,30 +1459,102 @@ $("#taskForm").addEventListener("submit", async e => {
 
 $("#editForm").addEventListener("submit", async e => {
   e.preventDefault();
+  if (!editingTask) return;
   try {
-    await api("PATCH", `api/tasks/${editingId}`, Object.fromEntries(new FormData(e.target)));
+    await api("PATCH", `api/tasks/${editingTask.id}`, Object.fromEntries(new FormData(e.target)));
     $("#editDialog").close();
+    flash("Зміни збережено");
   } catch (err) { flash(err.message, true); }
   await refresh();
 });
+
+$("#editDeleteBtn").onclick = async () => {
+  if (!editingTask) return;
+  const t = editingTask;
+  $("#editDialog").close();
+  await removeTask(t);
+};
+
+/* ---------- модалка колонок ---------- */
+function openNewCol() {
+  editingCol = null;
+  const f = $("#colForm");
+  f.reset();
+  $("#colDlgTitle").textContent = "Нова колонка";
+  $("#colSubmitBtn").textContent = "Створити";
+  $("#colDeleteBtn").hidden = true;
+  $("#colDialog").showModal();
+  f.elements.title.focus();
+}
+
+function openEditCol(col) {
+  editingCol = col;
+  const f = $("#colForm");
+  f.reset();
+  $("#colDlgTitle").textContent = "Налаштування колонки";
+  $("#colSubmitBtn").textContent = "Зберегти";
+  f.elements.title.value = col.title;
+  f.elements.position.value = col.position;
+  f.elements.wip_limit.value = col.wip_limit ?? "";
+  $("#colDeleteBtn").hidden = BASE_IDS.includes(col.id);
+  $("#colDialog").showModal();
+  f.elements.title.focus();
+}
+
+$("#addColTopBtn").onclick = openNewCol;
 
 $("#colForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const f = new FormData(e.target);
-  const body = { title: f.get("title") };
-  if (f.get("position")) body.position = +f.get("position");
-  if (f.get("wip_limit")) body.wip_limit = +f.get("wip_limit");
+  const fd = new FormData(e.target);
+  const title = fd.get("title").trim();
+  const posRaw = fd.get("position");
+  const wipRaw = fd.get("wip_limit");
   try {
-    const c = await api("POST", "api/columns", body);
-    $("#colDialog").close();
+    if (editingCol) {
+      const body = { title, wip_limit: wipRaw ? +wipRaw : 0 };
+      if (posRaw) body.position = +posRaw;
+      await api("PATCH", `api/columns/${editingCol.id}`, body);
+      $("#colDialog").close();
+      flash(`Колонку «${title}» оновлено`);
+    } else {
+      const body = { title };
+      if (posRaw) body.position = +posRaw;
+      if (wipRaw) body.wip_limit = +wipRaw;
+      const c = await api("POST", "api/columns", body);
+      $("#colDialog").close();
+      flash(`Колонку «${c.title}» створено`);
+    }
     e.target.reset();
-    flash(`Колонку «${c.title}» (${c.id}) створено`);
   } catch (err) { flash(err.message, true); }
   await refresh();
 });
 
-$("#colCancel").onclick = () => $("#colDialog").close();
-$("#editCancel").onclick = () => $("#editDialog").close();
+$("#colDeleteBtn").onclick = async () => {
+  if (!editingCol) return;
+  const c = editingCol;
+  if (!confirm(`Видалити колонку «${c.title}»?`)) return;
+  try {
+    await api("DELETE", `api/columns/${c.id}`);
+    $("#colDialog").close();
+    flash(`Колонку «${c.title}» видалено`);
+  } catch (err) { flash(err.message, true); }
+  await refresh();
+};
+
+/* ---------- гарячі клавіші ---------- */
+document.addEventListener("keydown", e => {
+  if ($("#app").hidden) return;
+  if ($$("dialog[open]").length) return;
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  if (e.key === "/") {
+    e.preventDefault();
+    $("#searchInput").focus();
+  } else if (e.key === "n" || e.key === "N" || e.key === "т" || e.key === "Т") {
+    e.preventDefault();
+    openNewTask();
+  }
+});
 
 /* ---------- імпорт .txt ---------- */
 $("#importBtn").onclick = () => $("#importFile").click();
@@ -403,7 +1564,7 @@ $("#importFile").addEventListener("change", async e => {
   if (!file) return;
   try {
     const r = await api("POST", "api/import", await file.text(), true);
-    flash(`Імпорт: +${r.tasks_added} зав., +${r.columns_added} кол.; пропущено дублів: ${r.skipped}; помилкових рядків: ${r.bad_lines}`);
+    flash(`Імпорт: +${r.tasks_added} зав., +${r.columns_added} кол. (пропущено дублів: ${r.skipped})`);
   } catch (err) { flash(err.message, true); }
   await refresh();
 });

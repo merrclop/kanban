@@ -77,12 +77,31 @@ def _renumber_columns(conn, uid: int) -> None:
         conn.execute("UPDATE columns SET position=? WHERE id=?", (i, cid))
 
 
+def _place_task(conn, uid: int, column_id: int, tid: str, position: int | None = None) -> None:
+    ids = [r["id"] for r in conn.execute(
+        "SELECT id FROM tasks WHERE user_id=? AND column_id=? AND id<>? ORDER BY position, created_at, id",
+        (uid, column_id, tid))]
+    idx = len(ids) if position is None else max(0, min(position - 1, len(ids)))
+    ids.insert(idx, tid)
+    for i, task_id in enumerate(ids, 1):
+        conn.execute("UPDATE tasks SET column_id=?, position=? WHERE id=? AND user_id=?",
+                     (column_id, i, task_id, uid))
+
+
+def _renumber_tasks(conn, uid: int, column_id: int) -> None:
+    ids = [r["id"] for r in conn.execute(
+        "SELECT id FROM tasks WHERE user_id=? AND column_id=? ORDER BY position, created_at, id",
+        (uid, column_id))]
+    for i, task_id in enumerate(ids, 1):
+        conn.execute("UPDATE tasks SET position=? WHERE id=? AND user_id=?", (i, task_id, uid))
+
+
 # ---------- дошка та колонки ----------
 def board(conn, uid: int) -> dict:
     cols = conn.execute("SELECT * FROM columns WHERE user_id=? ORDER BY position, id", (uid,)).fetchall()
     out = {c["id"]: {"id": c["slug"], "title": c["title"], "position": c["position"],
                      "wip_limit": c["wip_limit"], "tasks": []} for c in cols}
-    for t in conn.execute("SELECT * FROM tasks WHERE user_id=? ORDER BY position, created_at", (uid,)):
+    for t in conn.execute("SELECT * FROM tasks WHERE user_id=? ORDER BY position, created_at, id", (uid,)):
         col = out.get(t["column_id"])
         if col:
             col["tasks"].append(_task_dict(t, col["id"]))
@@ -106,6 +125,34 @@ def add_column(conn, uid: int, title: str, position: int | None = None, wip_limi
     conn.execute("INSERT INTO columns(user_id,slug,title,position,wip_limit) VALUES(?,?,?,?,?)",
                  (uid, slug, title, pos, wip_limit or None))
     return {"id": slug, "title": title, "position": pos, "wip_limit": wip_limit or None}
+
+
+def update_column(conn, uid: int, slug: str, changes: dict) -> dict:
+    col = _col(conn, uid, slug)
+    title = col["title"]
+    if "title" in changes and changes["title"] is not None:
+        title = changes["title"].strip()
+        if not title:
+            raise ValueError("Назва колонки не може бути порожньою")
+        dup = conn.execute(
+            "SELECT 1 FROM columns WHERE user_id=? AND id<>? AND lower(title)=lower(?)",
+            (uid, col["id"], title)).fetchone()
+        if dup:
+            raise ValueError("Колонка з такою назвою вже існує")
+    wip_limit = col["wip_limit"]
+    if "wip_limit" in changes:
+        val = changes["wip_limit"]
+        wip_limit = val if (isinstance(val, int) and val > 0) else None
+    conn.execute("UPDATE columns SET title=?, wip_limit=? WHERE id=?", (title, wip_limit, col["id"]))
+    if "position" in changes and changes["position"] is not None:
+        ids = [r["id"] for r in conn.execute(
+            "SELECT id FROM columns WHERE user_id=? AND id<>? ORDER BY position, id", (uid, col["id"]))]
+        idx = max(0, min(changes["position"] - 1, len(ids)))
+        ids.insert(idx, col["id"])
+        for i, cid in enumerate(ids, 1):
+            conn.execute("UPDATE columns SET position=? WHERE id=?", (i, cid))
+    row = conn.execute("SELECT * FROM columns WHERE id=?", (col["id"],)).fetchone()
+    return {"id": row["slug"], "title": row["title"], "position": row["position"], "wip_limit": row["wip_limit"]}
 
 
 def delete_column(conn, uid: int, slug: str) -> None:
@@ -148,12 +195,17 @@ def update_task(conn, uid: int, tid: str, changes: dict) -> dict:
     if new["priority"] not in PRIORITIES:
         raise ValueError("Некоректний пріоритет")
     target = changes.get("column")
+    pos = changes.get("position")
     moved = bool(target) and target != old["column"]
     if moved:
+        old_col = _col(conn, uid, old["column"])
         col = _col(conn, uid, target)
         _check_wip(conn, uid, col, exclude=tid)
-        conn.execute("UPDATE tasks SET column_id=?, position=? WHERE id=? AND user_id=?",
-                     (col["id"], _next_pos(conn, uid), tid, uid))  # у кінець нової колонки
+        _place_task(conn, uid, col["id"], tid, pos)
+        _renumber_tasks(conn, uid, old_col["id"])
+    elif pos is not None:
+        col = _col(conn, uid, old["column"])
+        _place_task(conn, uid, col["id"], tid, pos)
     conn.execute(
         "UPDATE tasks SET title=?, description=?, priority=?, tag=?, updated_at=? WHERE id=? AND user_id=?",
         (new["title"], new["description"], new["priority"], new["tag"], now(), tid, uid))

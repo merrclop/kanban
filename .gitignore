@@ -1,0 +1,7 @@
+.env
+__pycache__/
+*.py[cod]
+data/kanban.db
+data/kanban.db-wal
+data/kanban.db-shm
+certbot/

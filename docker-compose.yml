@@ -1,22 +1,52 @@
 services:
   kanban:
     build: .
-    container_name: kanban-auth
+    container_name: kanban-app
     restart: unless-stopped
     # не від root; змініть APP_UID/APP_GID у .env, якщо ваш uid не 1000 (команда id -u)
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
-    ports:
-      - "127.0.0.1:8090:8000"   # лише localhost для локальної перевірки; зовнішній HTTPS іде через Caddy
+    expose:
+      - "8000"
     environment:
       DB_FILE: /app/data/kanban.db
       ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
       SESSION_DAYS: "${SESSION_DAYS:-30}"
     volumes:
       - ./data:/app/data
-    networks:
-      - proxy
 
-networks:
-  proxy:
-    name: proxy
-    external: true
+  nginx:
+    image: nginx:alpine
+    container_name: kanban-nginx
+    restart: unless-stopped
+    depends_on:
+      - kanban
+    environment:
+      DOMAIN: "${DOMAIN:-localhost}"
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx/http.conf.template:/etc/nginx/templates-src/http.conf.template:ro
+      - ./nginx/https.conf.template:/etc/nginx/templates-src/https.conf.template:ro
+      - ./nginx/entrypoint.sh:/usr/local/bin/nginx-entrypoint.sh:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/nginx-entrypoint.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8081/health || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  certbot:
+    image: certbot/certbot:latest
+    container_name: kanban-certbot
+    profiles: ["ssl"]
+    restart: unless-stopped
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint:
+      - /bin/sh
+      - -c
+      - "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"
